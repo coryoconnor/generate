@@ -19,13 +19,13 @@ local function texts(values: { string }): string
 end
 
 local function interleaved(values: { number }): string
-	local bytes: { string } = {}
-	for shift = 24, 0, -8 do
-		for _, value in values do
-			table.insert(bytes, string.char(bit32.band(bit32.rshift(value, shift), 255)))
+	local bytes = buffer.create(#values * 4)
+	for plane = 0, 3 do
+		for index, value in values do
+			buffer.writeu8(bytes, plane * #values + index - 1, bit32.rshift(value, 24 - plane * 8))
 		end
 	end
-	return table.concat(bytes)
+	return buffer.tostring(bytes)
 end
 
 local function chunk(name: string, payload: string): string

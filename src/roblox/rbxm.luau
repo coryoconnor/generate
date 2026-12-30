@@ -38,10 +38,11 @@ local CONTENT_PROPERTY_NAMES = Wire.wordSet(
 		.. " TexturePack TexturePackContent SoundId AnimationId Image Texture Graphic Face"
 )
 
+local Rbxm = { MAGIC = MAGIC, CONTENT_PROPERTY_NAMES = CONTENT_PROPERTY_NAMES }
 local function namesAsset(prop: string): boolean
 	return CONTENT_PROPERTY_NAMES[prop] == true or References.property(prop)
 end
-local function isBinary(bytes: string): boolean return bytes:sub(1, #MAGIC) == MAGIC end
+function Rbxm.isBinary(bytes: string): boolean return bytes:sub(1, #MAGIC) == MAGIC end
 
 local function lz4Len(src: buffer, at: number, len: number): (number, number)
 	if len ~= 15 then return at, len end
@@ -54,7 +55,7 @@ local function lz4Len(src: buffer, at: number, len: number): (number, number)
 	return at, len
 end
 
-local function decompressLz4(src: buffer, outLen: number, first: number?, size: number?): buffer
+function Rbxm.decompressLz4(src: buffer, outLen: number, first: number?, size: number?): buffer
 	local r, w = first or 0, 0
 	local out, limit = buffer.create(outLen), r + (size or buffer.len(src))
 	while w < outLen do
@@ -72,12 +73,16 @@ local function decompressLz4(src: buffer, outLen: number, first: number?, size: 
 		if offset == 0 or offset > w then error "rbxm: lz4 match offset out of range" end
 		r, matchLen = lz4Len(src, r + 2, bit32.band(tok, 15))
 		matchLen += 4
-		local from = w - offset
-		if offset >= matchLen then
-			buffer.copy(out, w, out, from, matchLen)
+		if offset == 1 then
+			buffer.fill(out, w, buffer.readu8(out, w - 1), matchLen)
 		else
-			for i = 0, matchLen - 1 do
-				buffer.writeu8(out, w + i, buffer.readu8(out, from + i))
+			local from = w - offset
+			local copied = math.min(offset, matchLen)
+			buffer.copy(out, w, out, from, copied)
+			while copied < matchLen do
+				local nextSize = math.min(copied, matchLen - copied)
+				buffer.copy(out, w + copied, out, w, nextSize)
+				copied += nextSize
 			end
 		end
 		w += matchLen
@@ -101,26 +106,24 @@ end
 local function readInterleavedU32(s: Cursor, count: number): { number }
 	local out = table.create(count, 0)
 	local base, d = s.at, s.data
+	local second, third, fourth = base + count, base + 2 * count, base + 3 * count
 	for i = 0, count - 1 do
-		out[i + 1] = bit32.bor(
-			bit32.lshift(buffer.readu8(d, base + i), 24),
-			bit32.lshift(buffer.readu8(d, base + count + i), 16),
-			bit32.lshift(buffer.readu8(d, base + 2 * count + i), 8),
-			buffer.readu8(d, base + 3 * count + i)
-		)
+		out[i + 1] = buffer.readu8(d, base + i) * 0x1000000
+			+ buffer.readu8(d, second + i) * 0x10000
+			+ buffer.readu8(d, third + i) * 0x100
+			+ buffer.readu8(d, fourth + i)
 	end
 	s.at = base + 4 * count
 	return out
 end
 local function readIntegers(s: Cursor, count: number): { number }
 	local hi, lo = readInterleavedU32(s, count), readInterleavedU32(s, count)
-	local out: { number } = {}
 	for i, u in hi do
 		local l = lo[i]
 		local w = u * 2 ^ 31 + bit32.rshift(l, 1)
-		table.insert(out, if bit32.band(l, 1) == 1 then -w - 1 else w)
+		hi[i] = if bit32.band(l, 1) == 1 then -w - 1 else w
 	end
-	return out
+	return hi
 end
 local function readReferents(s: Cursor, count: number): { number }
 	local vals, acc = readInterleavedU32(s, count), 0
@@ -148,7 +151,7 @@ local function chunks(bytes: string): { Chunk }
 		elseif buffer.readstring(data, at, 4) == ZSTD_MAGIC then
 			error("rbxm: zstd-compressed chunk " .. name .. " is unsupported")
 		else
-			payload = decompressLz4(data, uncompLen, at, compLen)
+			payload = Rbxm.decompressLz4(data, uncompLen, at, compLen)
 		end
 		at += stored
 		table.insert(out, { name = name, payload = payload })
@@ -230,7 +233,7 @@ local function idsInUri(uri: string, prop: string): ({ number }, boolean)
 	return ids, malformed
 end
 
-local function read(bytes: string): Document
+function Rbxm.read(bytes: string): Document
 	local document: Document = {
 		ok = false,
 		classes = {},
@@ -247,7 +250,7 @@ local function read(bytes: string): Document
 		table.insert(diags, diag)
 		return document
 	end
-	if not isBinary(bytes) then return refused "rbxm: missing binary signature" end
+	if not Rbxm.isBinary(bytes) then return refused "rbxm: missing binary signature" end
 	local decoded, parsed = pcall(chunks, bytes)
 	if not decoded then return refused(tostring(parsed)) end
 	local shared: { string }, classes: { [number]: Class }, order = {}, {}, document.classes
@@ -354,6 +357,7 @@ local function read(bytes: string): Document
 end
 
 local function readTree(parsed: { Chunk }): Tree
+	local sorted, last = true, -math.huge
 	local shared: { string }, refsByClass: { [number]: { number } } = {}, {}
 	local diags: { string }, byRef: { [number]: Instance }, order: { Instance } = {}, {}, {}
 	for _, c in parsed do
@@ -361,8 +365,11 @@ local function readTree(parsed: { Chunk }): Tree
 			local refs = readReferents(s, cls.instanceCount)
 			refsByClass[cls.classId] = refs
 			for _, ref in refs do
-				byRef[ref] = { referent = ref, className = cls.className, name = "", parent = -1, content = {} }
-				table.insert(order, byRef[ref])
+				if ref <= last then sorted = false end
+				last = ref
+				local made = { referent = ref, className = cls.className, name = "", parent = -1, content = {} }
+				byRef[ref] = made
+				table.insert(order, made)
 			end
 		end)
 	end
@@ -395,20 +402,20 @@ local function readTree(parsed: { Chunk }): Tree
 			if not ok then table.insert(diags, ("rbxm: %s (type %d) refused: %s"):format(prop, vt, tostring(err))) end
 		end
 	end
-	table.sort(order, function(a: Instance, b: Instance) return a.referent < b.referent end)
+	if not sorted then table.sort(order, function(a: Instance, b: Instance) return a.referent < b.referent end) end
 	table.sort(diags)
 	return { ok = #diags == 0, instances = order, diagnostics = diags }
 end
 
-local function instances(bytes: string): Tree
+function Rbxm.instances(bytes: string): Tree
 	local ok, result = pcall(function(): Tree
-		if not isBinary(bytes) then error("rbxm: missing binary signature", 0) end
+		if not Rbxm.isBinary(bytes) then error("rbxm: missing binary signature", 0) end
 		return readTree(chunks(bytes))
 	end)
 	return if ok then result else { ok = false, instances = {}, diagnostics = { tostring(result) } }
 end
 
-local function instancePath(tree: Tree, referent: number): string
+function Rbxm.instancePath(tree: Tree, referent: number): string
 	local byRef: { [number]: Instance }, names: { string } = {}, {}
 	for _, inst in tree.instances do
 		byRef[inst.referent] = inst
@@ -421,12 +428,4 @@ local function instancePath(tree: Tree, referent: number): string
 	return table.concat(names, ".")
 end
 
-return {
-	MAGIC = MAGIC,
-	CONTENT_PROPERTY_NAMES = CONTENT_PROPERTY_NAMES,
-	decompressLz4 = decompressLz4,
-	isBinary = isBinary,
-	read = read,
-	instances = instances,
-	instancePath = instancePath,
-}
+return Rbxm

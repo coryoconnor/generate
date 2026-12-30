@@ -1,5 +1,7 @@
 --!strict
 
+local object = require("../core/validation").object
+
 export type Vector = { x: number, y: number, z: number }
 export type Bounds = { min: Vector, max: Vector }
 export type Primitive = { mesh: string, vertices: number, triangles: number, material: string?, bounds: Bounds }
@@ -18,15 +20,6 @@ local MAGIC = 0x46546C67
 local JSON_CHUNK = 0x4E4F534A
 
 type Object = { [string]: unknown }
-
-local function object(value: unknown): Object?
-	if type(value) ~= "table" then return nil end
-	local out: Object = {}
-	for key, item in value do
-		if type(key) == "string" then out[key] = item end
-	end
-	return out
-end
 
 local function record(value: unknown): Object return object(value) or {} end
 
@@ -52,8 +45,7 @@ local function referenced(items: { unknown }, index: unknown): Object?
 end
 
 local function u32(bytes: string, at: number): number
-	local a, b, c, d = string.byte(bytes, at, at + 3)
-	return a + b * 0x100 + c * 0x10000 + d * 0x1000000
+	return buffer.readu32(buffer.fromstring(string.sub(bytes, at, at + 3)), 0)
 end
 
 type Part = { position: Object, indices: Object?, material: Material? }
@@ -155,6 +147,16 @@ local function numbers(bin: buffer, bufferViews: { unknown }, accessor: Object, 
 	local step = if type(stride) == "number" and stride > 0 then stride else size * width
 	if count > 0 and start + (count - 1) * step + width * size > buffer.len(bin) then return nil end
 	local out: { number } = table.create(count * width, 0)
+	if componentType == 5126 and width == 3 then
+		for item = 0, count - 1 do
+			local at = start + item * step
+			local i = item * 3
+			out[i + 1] = buffer.readf32(bin, at)
+			out[i + 2] = buffer.readf32(bin, at + 4)
+			out[i + 3] = buffer.readf32(bin, at + 8)
+		end
+		return out
+	end
 	local n = 0
 	for item = 0, count - 1 do
 		local base = start + item * step
