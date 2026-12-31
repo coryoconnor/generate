@@ -2,6 +2,10 @@
 
 Generate follows [semantic versioning](https://semver.org). While the version is `0.x`, a minor release may change a public contract.
 
+## Unreleased
+
+- Added `compute/`: [paint, shape, finish and preview jobs](docs/compute.md) that run on this computer or on Modal by one setting, with a monthly spending cap. Added `tools/take-upstream.luau`, which merges a newer Generate into a fork on its own branch and runs the gate there. Existing callers need no changes.
+
 ## 0.23.2
 
 - Updated development dependency to Verify 0.35.0.

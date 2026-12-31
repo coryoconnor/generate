@@ -11,6 +11,7 @@ doc docs/api.md
 doc docs/roblox-api.md
 doc docs/architecture.md
 doc docs/benchmarks.md
+doc docs/compute.md
 doc docs/credentials.md
 doc docs/evidence.md
 doc docs/lint.md
@@ -28,6 +29,9 @@ target docs/adapters.md
 target docs/api.md
 target docs/architecture.md
 target docs/benchmarks.md
+target docs/compute.md
+target compute/run.py
+target tests/compute.lute.verify.luau
 target docs/credentials.md
 target docs/evidence.md
 target docs/lint.md

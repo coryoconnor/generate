@@ -62,6 +62,10 @@ Keep each pull request to one coherent change.
 Follow the [pull request template](.github/pull_request_template.md).
 A list of changed files is not a description.
 
+## Forks
+
+A fork takes in a newer Generate with `lute run tools/take-upstream.luau` on a clean checkout. It merges `upstream/main` into a new branch, runs the gate there and pushes nothing. Merge the branch only when the gate passes.
+
 ## Reporting issues
 
 Open a GitHub issue with the steps to reproduce, the result you expected and the result you saw.

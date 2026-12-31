@@ -10,6 +10,7 @@ return table.freeze {
 	"tests/audio.verify.luau",
 	"tests/blender.lute.verify.luau",
 	"tests/cloud-contracts.lute.verify.luau",
+	"tests/compute.lute.verify.luau",
 	"tests/consumer-lint.lute.verify.luau",
 	"tests/core.verify.luau",
 	"tests/delivery-interleaving.lute.verify.luau",

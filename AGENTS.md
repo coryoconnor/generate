@@ -16,6 +16,7 @@ Generate is an asset generation library for Luau. It owns briefs, generation, me
 | [Diagnose a request](docs/lint.md) · [rule](src/checks/lint-rules/generate_boundaries.luau), [check](tests/consumer-lint.lute.verify.luau) | `rg -n "secret-shaped" src/core` |
 | Adopt the library · [quickstart](docs/quickstart.md), [consumer skill](.agents/skills/generate/SKILL.md), [task index](README.md) | `ls examples` |
 | Change contributor instructions · [policy](tools/agentic.policy), [checker](tools/check-agentic.luau) | `lute run tools/check-agentic.luau tools/agentic.policy` |
+| [Run art jobs on this computer or a rented one](docs/compute.md) · [source](compute/run.py), [check](tests/compute.lute.verify.luau) | `rg -n "def " compute` |
 | Validate a change · [Gate](tools/gate.luau) | `lute run tools/gate.luau` |
 
 ## Rules
