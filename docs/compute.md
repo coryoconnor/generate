@@ -13,7 +13,7 @@
 python compute/run.py paint --settings settings.json jobs/crate=made/crate
 ```
 
-Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the service, seconds, dollars and models. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
+Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the service, seconds, dollars and models. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
 
 ## Requests
 

@@ -19,6 +19,7 @@ def run(kind, job, service, pairs):
     for source, target in pairs:
         began = time.time()
         target.mkdir(parents=True, exist_ok=True)
+        (target / "times.json").unlink(missing_ok=True)
         filled = target / "job"
         filled.mkdir(exist_ok=True)
         request = request_for(job, source)
@@ -30,4 +31,6 @@ def run(kind, job, service, pairs):
         (filled / "request.json").write_text(json.dumps(request), encoding="utf-8")
         subprocess.run([*turn, *command, str(filled), str(target)], check=True, env=environment,
                        cwd=service.get("turn_folder"))
-        receipt(target, "desktop", kind, job, time.time() - began, 0.0)
+        times = target / "times.json"
+        worked = sum(json.loads(times.read_text(encoding="utf-8")).values()) if times.exists() else time.time() - began
+        receipt(target, "desktop", kind, job, time.time() - began, 0.0, worked_seconds=round(worked, 1))
