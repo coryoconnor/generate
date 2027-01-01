@@ -101,7 +101,7 @@ end
 
 local load: (string) -> unknown = require
 local packages: { { prefix: string, entry: string, load: () -> unknown } } = {}
-for _, prefix in { "Generate", "Roblox", "Image", "Audio", "Mesh", "Blender", "Studio" } do
+for _, prefix in { "Generate", "Roblox", "Image", "Audio", "Mesh", "Blender", "Compute", "Studio" } do
 	local folder = "src/" .. if prefix == "Generate" then "core" else string.lower(prefix)
 	table.insert(packages, {
 		prefix = prefix,

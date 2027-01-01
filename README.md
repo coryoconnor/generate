@@ -9,10 +9,9 @@ Generate owns asset generation end to end for Luau: briefs, generation, measurem
 | Audio | Sample rate, channels, duration and PCM loudness of WAV, MP3 and Ogg files | [`@generate/src/audio`](docs/api.md#audio) |
 | Meshes | Binary glTF measurement, geometry decoding and runtime mesh data | [`@generate/src/mesh`](docs/api.md#mesh) |
 | Blender | Headless mesh generation from a recipe with recorded provenance | [`@generate/src/blender`](docs/api.md#blender) |
+| Compute | Pictures and textured meshes from local models, on this computer or a rented one, with recorded provenance | [`@generate/src/compute`](docs/api.md#compute) |
 | Studio | Roblox Studio generation calls, readback and acceptance with recorded provenance | [`@generate/src/studio`](docs/api.md#studio) |
 | Roblox | Reviewed file/native delivery with a crash-safe journal, destinations, readback, journaled permission grants, project inputs, asset closure checks, auditing and binary model reading | [`@generate/src/roblox`](docs/api.md#roblox) |
-
-The [compute jobs](docs/compute.md) paint pictures and make textured meshes with local models, on this computer or on a rented one.
 
 ## Example
 

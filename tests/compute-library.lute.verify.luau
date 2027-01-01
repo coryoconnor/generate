@@ -1,0 +1,174 @@
+--!strict
+
+local fs = require "@std/fs"
+local json = require "@std/json"
+local Briefs = require "./fixtures/briefs"
+local Compute = require "../src/compute"
+local Generate = require "../src/core"
+local Test = require "./harness"
+local host = require "./fixtures/compute/host"
+local sha256 = require "./fixtures/sha256"
+
+local describe, it, expect = Test.describe, Test.it, Test.expect
+local expectShape = Briefs.expectShape
+local FIXTURES = "tests/fixtures/compute"
+local HOUSE = "tests/fixtures/mesh/house.glb"
+
+type World = { config: Compute.Config, root: string, runs: { { string } } }
+
+local function world(name: string, service: string, cap: number?): World
+	local root = "build/compute-library-spec/" .. name
+	if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
+	fs.createDirectory(root, { makeParents = true })
+	local size = { gpu = "small", rate = "gpu_hour_cost_small", cores = 1, memory_gib = 1, minutes = 60 }
+	local jobs: { [string]: json.Value } = {}
+	for _, kind in { "paint", "shape" } do
+		jobs[kind] = { service = service, models = { image = kind .. "-model" }, size = size }
+	end
+	local settings = {
+		cap = { dollars_a_month = cap or 5 },
+		services = {
+			desktop = { python = { paint = "python", shape = "python" }, turn = { "python", FIXTURES .. "/worker.py" } },
+			modal = { volume = "models", ledger = root .. "/ledger.jsonl", idle_seconds = 0 },
+		},
+		jobs = jobs,
+	}
+	fs.writeStringToFile(root .. "/settings.json", json.serialize(settings))
+	local real = host {
+		PYTHONPATH = FIXTURES,
+		PYTHONDONTWRITEBYTECODE = "1",
+		FAKE_WORKER = FIXTURES .. "/worker.py",
+		FAKE_BILLED = "0",
+	}
+	local runs: { { string } } = {}
+	local counted = table.clone(real)
+	counted.run = function(arguments: { string }): Compute.Ran
+		table.insert(runs, arguments)
+		return real.run(arguments)
+	end
+	local config: Compute.Config = {
+		command = { "python", "compute/run.py" },
+		settings = root .. "/settings.json",
+		scratch = root .. "/scratch",
+		host = counted,
+	}
+	return { config = config, root = root, runs = runs }
+end
+
+local function paint(at: World, name: string, change: ((Compute.Job) -> ())?): Compute.Job
+	local job: Compute.Job = {
+		kind = "paint",
+		items = { { name = name, prompt = "a crate", seed = 7, width = 512, height = 512, copies = HOUSE } },
+		outputs = { { file = name .. ".glb", artifactId = name .. ".v1", locator = `{at.root}/kept/{name}.glb` } },
+	}
+	if change then change(job) end
+	return job
+end
+
+describe("compute library", function()
+	it("returns a measured artifact and a derivation from either service, by one setting", function()
+		for _, service in { "desktop", "modal" } do
+			local at = world("either-" .. service, service)
+			local result = Compute.run(at.config, paint(at, "crate"))
+			assert(result.ok, if result.ok then "" else result.reason)
+			local kept = fs.readFileToString(at.root .. "/kept/crate.glb")
+			expect(kept):toBe(fs.readFileToString(HOUSE))
+			expectShape(result.made[1], {
+				artifact = { mediaType = "model/gltf-binary", digest = sha256(kept), metadata = { triangles = "40" } },
+				derivation = {
+					origin = "original",
+					invocation = {
+						tool = "generate-compute/paint",
+						provider = service,
+						model = "paint-model",
+						seed = "7",
+					},
+				},
+			})
+			expect(result.undeclared):toEqual { "command.txt", "made.txt" }
+		end
+	end)
+
+	it("joins each job to the one before it, so a model leads back to its words", function()
+		local at = world("chain", "desktop")
+		local first = Compute.run(at.config, paint(at, "crate"))
+		assert(first.ok, "the first job failed")
+		local picture = first.made[1]
+		local second = Compute.run(at.config, {
+			kind = "shape",
+			items = { { name = "crate", image = "crate.png", copies = HOUSE } },
+			inputs = { { file = "crate.png", bytes = picture.bytes, artifactId = picture.artifact.id } },
+			outputs = { { file = "crate.glb", artifactId = "crate.shape", locator = at.root .. "/kept/shape.glb" } },
+		})
+		assert(second.ok, "the second job failed")
+		local model = second.made[1].derivation
+		expectShape(model, { origin = "derived", parents = { { artifactId = "crate.v1" } } })
+		local contract: Generate.ProvenanceContract = { requireParentLineage = true, requiredRightsFacts = {} }
+		local known = { [picture.artifact.id] = picture.derivation, [model.artifactId] = model }
+		expect(#Generate.provenanceFaults(model, contract, known, model.artifactId)):toBe(0)
+	end)
+
+	it("refuses a wrong request before it runs anything", function()
+		local at = world("request", "desktop")
+		local function refused(change: (Compute.Job) -> (), why: string)
+			local result = Compute.run(at.config, paint(at, "crate", change))
+			assert(not result.ok, "the request was accepted")
+			expect(result.stage):toBe "request"
+			expect(result.reason):toContain(why)
+		end
+		refused(function(job) job.items = {} end, "no items")
+		refused(function(job) job.outputs = {} end, "no outputs")
+		refused(function(job) job.outputs[1].file = "../crate.glb" end, "relative path")
+		refused(function(job) job.outputs[1].file = "crate.xyz" end, "media type")
+		refused(function(job) job.inputs = { { file = "C:/a.png", bytes = "x" } } end, "relative path")
+		refused(function(job) job.items[1].token = "x" end, "secret-shaped")
+		expect(#at.runs):toBe(0)
+	end)
+
+	it("keeps nothing that is over its budget, missing or changed", function()
+		local at = world("result", "desktop")
+		local function refusedAt(stage: string, change: (Compute.Job) -> ())
+			expectShape(Compute.run(at.config, paint(at, "crate", change)), { ok = false, stage = stage })
+			expect(fs.exists(at.root .. "/kept")):toBe(false)
+		end
+		refusedAt("budget", function(job) job.outputs[1].budget = { triangles = 10 } end)
+		refusedAt("reply", function(job) job.outputs[1].file = "other.glb" end)
+		local write = at.config.host.write
+		at.config.host.write = function(path: string, bytes: string)
+			write(path, bytes .. if string.find(path, "%.png$") then "x" else "")
+		end
+		refusedAt("reply", function(job) job.inputs = { { file = "seen.png", bytes = "picture" } } end)
+		local read = at.config.host.read
+		at.config.host.read = function(path: string): string
+			return read(path) .. if string.find(path, "%.glb$") then "x" else ""
+		end
+		refusedAt("reply", function() end)
+	end)
+
+	it("says why a job did not run, and never takes an old record for a new one", function()
+		local at = world("failed", "modal", 2)
+		expect(Compute.run(at.config, paint(at, "crate")).ok):toBe(true)
+		local script = at.config.command
+		at.config.command = { "python", "-c", "raise SystemExit('stopped')" }
+		local stopped = Compute.run(at.config, paint(at, "crate"))
+		expectShape(stopped, { ok = false, stage = "run", reason = "stopped" })
+		at.config.command = script
+		local poor = world("poor", "modal", 1)
+		local refused = Compute.run(poor.config, paint(poor, "crate"))
+		assert(not refused.ok, "the cap was passed")
+		expect(refused.reason):toContain "refused: paint could cost"
+	end)
+
+	it("runs several jobs at once and reports each by itself", function()
+		local at = world("several", "modal")
+		local broken = paint(at, "broken", function(job) job.items[1].fail = true end)
+		local results = Compute.runAll(at.config, { paint(at, "crate"), broken })
+		expect(#at.runs):toBe(1)
+		expectShape(results, { { ok = true }, { ok = false, stage = "run" } })
+		local twice = Compute.runAll(at.config, { paint(at, "crate"), paint(at, "crate") })
+		expectShape(twice, { { ok = false, stage = "request" }, { ok = false, stage = "request" } })
+		expect(#at.runs):toBe(1)
+	end)
+end)
+
+return nil

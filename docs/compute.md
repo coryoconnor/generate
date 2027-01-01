@@ -1,6 +1,8 @@
 # Compute jobs
 
-`compute/run.py` runs one kind of art job on this computer or on a rented one. The caller names the kind. The settings file names the service, so no caller changes when a job moves.
+Call these jobs through [`Compute.run`](api.md#compute), which checks each result and returns its artifact and derivation. The [example](../examples/compute-job.luau) has a host for Lute.
+
+`compute/run.py` is the runner that it starts. It runs one kind of art job on this computer or on a rented one. The caller names the kind. The settings file names the service, so no caller changes when a job moves.
 
 | Kind | Makes | Needs |
 | --- | --- | --- |
@@ -16,7 +18,7 @@
 python compute/run.py paint --settings settings.json jobs/crate=made/crate
 ```
 
-Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the service, seconds, dollars, models, Generate version, the whole request, and the SHA-256 of every file it `read` and `made`. The [lineage example](../examples/compute-lineage.luau) follows those digests from a finished model back to its prompt and builds [derivations](api.md#revisions-and-provenance) that a delivery can require. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
+Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the service, seconds, dollars, models, Generate version, the whole request, and the SHA-256 of every file it `read` and `made`. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
 
 ## Requests
 
@@ -52,7 +54,7 @@ Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can 
 ```
 
 - `jobs.<kind>.service` is the one setting that moves a job.
-- `jobs.<kind>.models` names model files: `image`, `text`, `pixels` and `family` for `paint`.
+- `jobs.<kind>.models` names model files: `image`, `text`, `pixels` and `family` for `paint`. `mesh` for `shape` only names the model in the record.
 - `jobs.<kind>.size` applies to a rented computer: `gpu`, its price name `rate`, `cores`, `memory_gib`, `minutes`, `start_minutes` (10) and `at_once`.
 - `services.desktop.turn` is a command prefix that waits for a shared graphics card. `{job}` becomes the kind. A job with `"waits": false` skips it. `turn_folder` is where it runs.
 - `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`. `COMFY_ARGUMENTS` adds options to ComfyUI, such as `--vram-headroom 4 --disable-pinned-memory` to leave memory to other programs.

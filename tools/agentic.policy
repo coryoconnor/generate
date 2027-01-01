@@ -30,8 +30,9 @@ target docs/api.md
 target docs/architecture.md
 target docs/benchmarks.md
 target docs/compute.md
+target src/compute/init.luau
 target compute/run.py
-target tests/compute.lute.verify.luau
+target tests/compute-library.lute.verify.luau
 target docs/credentials.md
 target docs/evidence.md
 target docs/lint.md

@@ -4,7 +4,7 @@ Generate follows [semantic versioning](https://semver.org). While the version is
 
 ## Unreleased
 
-- Added `compute/`: [paint, shape, finish, reshape, preview, solid and script jobs](docs/compute.md) that run on this computer or on Modal by one setting, with a monthly spending cap. Each job records what it read and made by digest, and `examples/compute-lineage.luau` turns those records into derivations. Added `tools/take-upstream.luau`, which merges a newer Generate into a fork on its own branch and runs the gate there. Existing callers need no changes.
+- Added `compute/`: [paint, shape, finish, reshape, preview, solid and script jobs](docs/compute.md) that run on this computer or on Modal by one setting, with a monthly spending cap. Added `src/compute`: [`Compute.run` and `Compute.runAll`](docs/api.md#compute) start those jobs, check every byte read and made, enforce budgets and return artifacts and derivations. Added `tools/take-upstream.luau`, which merges a newer Generate into a fork on its own branch and runs the gate there. Existing callers need no changes.
 
 ## 0.23.2
 
