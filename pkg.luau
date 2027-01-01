@@ -7,6 +7,7 @@ return {
 		files = {
 			"src/**",
 			"docs/**",
+			"compute/**",
 			"/.agents/skills/generate/**",
 			"/README.md",
 			"/CHANGELOG.md",
@@ -14,7 +15,7 @@ return {
 			"/PROVENANCE.md",
 		},
 		metadata = {
-			description = "Asset generation for Luau: briefs, images, meshes, audio measurement, Blender and Studio generation, and Roblox delivery, readback and permissions.",
+			description = "Asset generation for Luau: briefs, images, meshes, audio measurement, Blender, Studio and compute generation, and Roblox delivery, readback and permissions.",
 			license = "MIT",
 			repository = "https://github.com/voidmeld/generate",
 			exports = {
@@ -23,6 +24,9 @@ return {
 				Audio = "src/audio",
 				Mesh = "src/mesh",
 				Blender = "src/blender",
+				Compute = "src/compute",
+				Workflow = "src/workflow",
+				Store = "src/store",
 				Studio = "src/studio",
 				Roblox = "src/roblox",
 			},

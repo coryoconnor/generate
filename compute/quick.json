@@ -1,0 +1,52 @@
+{
+  "cap": { "dollars_a_month": 0 },
+  "services": {
+    "desktop": {
+      "python": { "paint": "python", "shape": "python", "sound": "python" },
+      "blender": "blender"
+    }
+  },
+  "jobs": {
+    "paint": {
+      "service": "desktop",
+      "models": {
+        "image": "flux3-image-klein-bf16.safetensors",
+        "text": "qwen3vl_4b_bf16.safetensors",
+        "pixels": "flux2-vae.safetensors",
+        "family": "flux3"
+      },
+      "ask": { "width": 1024, "height": 1024 }
+    },
+    "shape": { "service": "desktop" },
+    "finish": { "service": "desktop", "ask": { "metres": 1, "faces": 8000 } },
+    "preview": { "service": "desktop" },
+    "film": { "service": "desktop" },
+    "sound": {
+      "service": "desktop",
+      "models": {
+        "short": "stable_audio_3_small_sfx.safetensors",
+        "long": "stable_audio_3_medium.safetensors",
+        "text": "t5gemma_b_b_ul2.safetensors"
+      },
+      "ask": { "model": "short", "seconds": 4 }
+    }
+  },
+  "workflows": {
+    "picture": { "steps": [{ "id": "paint", "uses": "paint" }] },
+    "prop": {
+      "steps": [
+        { "id": "paint", "uses": "paint", "ask": { "prompt": "{words}, one whole object, plain light background" } },
+        { "id": "shape", "uses": "shape" },
+        { "id": "finish", "uses": "finish" }
+      ]
+    },
+    "film": {
+      "steps": [
+        { "id": "paint", "uses": "paint", "ask": { "prompt": "{words}, one whole object, plain light background" } },
+        { "id": "shape", "uses": "shape" },
+        { "id": "film", "uses": "film", "ask": { "raw": true } }
+      ]
+    },
+    "sound": { "steps": [{ "id": "sound", "uses": "sound" }] }
+  }
+}

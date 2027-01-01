@@ -45,6 +45,7 @@ for part in recipe["parts"]:
         modifier.width = bevel
         modifier.segments = 1
     material = bpy.data.materials.new(part["name"] + "Material")
+    material.use_nodes = True
     shader = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
     shader.inputs["Base Color"].default_value = (*part["color"], 1)
     shader.inputs["Roughness"].default_value = part.get("roughness", 0.8)

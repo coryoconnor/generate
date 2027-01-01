@@ -39,7 +39,7 @@ Choose `requiredRightsFacts` by what the asset carries:
 
 ## State facts on a derivation
 
-Pass `rights` wherever a derivation is made: `Image.provider.run`, `Blender.run`, `Studio.accept` or `Generate.derivation` itself.
+Pass `rights` wherever a derivation is made: `Image.provider.run`, `Blender.run`, `Compute.run`, `Studio.accept` or `Generate.derivation` itself.
 
 ```luau
 local derivation = Generate.derivation {

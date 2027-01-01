@@ -13,7 +13,7 @@ A refused request names its cause in the error text or the returned `reason`. Fi
 | `Generate plan ...` or `Generate mutation stage ...` | A stage depends on a later stage, or a mutation declares no rollback. | [Plans](api.md#generateplan) |
 | `Generate manifest ...` | The receipt is not accepted, changed after the run, or an artifact lacks an approval bound to its digest. | [Receipts](api.md#generatereceipt) |
 | `unknown-history rights fact` or `without parent lineage` | A required rights fact or parent is missing. | [Rights](rights.md#parent-lineage) |
-| A `stage` and `reason` from `Image.provider.run`, `Blender.run` or `Studio.accept` | The named stage refused the request, the tool, its output or the budget. | [Image providers](api.md#image-providers), [Blender](api.md#blender), [Studio](api.md#studio) |
+| A `stage` and `reason` from `Image.provider.run`, `Blender.run`, `Compute.run` or `Studio.accept` | The named stage refused the request, the tool, its output or the budget. | [Image providers](api.md#image-providers), [Blender](api.md#blender), [Compute](api.md#compute), [Studio](api.md#studio) |
 | A delivery `verdict` of `hold` or `stop` | The reason column of the delivery table names the cause and whether a retry is safe. | [Direct delivery](api.md#direct-delivery) |
 
 `Generate.needs.coverage` reports a semantic ID that a design needs but nothing delivered as `missing`.

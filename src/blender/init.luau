@@ -4,6 +4,7 @@ local Generate = require "./core"
 local Glb = require "./mesh/glb"
 local GenerateTypes = require "./core/types"
 local Json = require "./core/ordered-json"
+local MeshBudget = require "./mesh/budget"
 local Script = require "./blender/script"
 
 export type Shape = "block" | "cylinder" | "wedge"
@@ -28,7 +29,7 @@ export type Host = {
 	decode: Glb.Decode,
 }
 export type Config = { binary: string, scratch: string, host: Host }
-export type Budget = { triangles: number, size: { number }? }
+export type Budget = MeshBudget.Budget
 export type Job = {
 	artifactId: string,
 	locator: string,
@@ -154,34 +155,15 @@ local function run(config: Config, job: Job): Result
 		job.locator,
 	}
 	if not ran.ok or not string.find(ran.stdout, "generate-blender: exported", 1, true) then
-		return failure("run", "Blender did not export the model")
+		local said = string.match(ran.stderr, "([^\r\n]+)%s*$")
+		return failure("run", "Blender did not export the model" .. if said then `: {said}` else "")
 	end
 	local bytes = host.read(job.locator)
 	local measured = Glb.read(bytes, host.decode)
 	if not measured.ok then return failure("measure", measured.reason) end
 	local reading = measured.reading
-	if reading.triangles > job.budget.triangles then
-		return failure(
-			"budget",
-			`the model has {reading.triangles} triangles, over the budget of {job.budget.triangles}`
-		)
-	end
-	local extent = {
-		reading.bounds.max.x - reading.bounds.min.x,
-		reading.bounds.max.y - reading.bounds.min.y,
-		reading.bounds.max.z - reading.bounds.min.z,
-	}
-	local size = job.budget.size
-	if size then
-		for axis = 1, 3 do
-			if extent[axis] > size[axis] + 1e-4 then
-				return failure(
-					"budget",
-					`the model is {extent[axis]} wide on axis {axis}, over the size of {size[axis]}`
-				)
-			end
-		end
-	end
+	local over = MeshBudget.exceeded(reading, job.budget)
+	if over then return failure("budget", over) end
 	local digest = host.digest(bytes)
 	local artifact: Generate.Artifact = {
 		id = job.artifactId,
@@ -191,14 +173,7 @@ local function run(config: Config, job: Job): Result
 		byteCount = #bytes,
 		locator = job.locator,
 		semanticId = job.semanticId,
-		metadata = {
-			triangles = tostring(reading.triangles),
-			vertices = tostring(reading.vertices),
-			primitives = tostring(#reading.primitives),
-			width = Json.number(extent[1]),
-			height = Json.number(extent[2]),
-			depth = Json.number(extent[3]),
-		},
+		metadata = MeshBudget.metadata(reading),
 	}
 	local draft: Generate.DerivationDraft = {
 		artifactId = job.artifactId,

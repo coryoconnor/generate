@@ -46,3 +46,4 @@ bench/results/**/*.json text
 *.woff filter=lfs diff=lfs merge=lfs -text
 *.woff2 filter=lfs diff=lfs merge=lfs -text
 tests/fixtures/mesh/*.glb -filter -diff -merge binary
+CHANGELOG.md merge=union

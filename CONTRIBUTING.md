@@ -12,6 +12,8 @@ lute setup
 lute pkg install --vendor
 ```
 
+Some checks start Python 3.10 or later as `python`. They need no packages.
+
 Verify is pinned in `pkg.luau` and `pkg.lock.luau`. Its alias in `.config.luau` and its lint-rule path in `lint.config.luau` name the same revision.
 
 ## Rules
@@ -61,6 +63,10 @@ Keep history append-only unless the repository owner authorizes a rewrite.
 Keep each pull request to one coherent change.
 Follow the [pull request template](.github/pull_request_template.md).
 A list of changed files is not a description.
+
+## Forks
+
+A fork takes in a newer Generate with `lute run tools/take-upstream.luau` on a clean checkout. It merges `upstream/main` into a new branch, adds the fork's size limits to the new ones, runs the gate there and pushes nothing. Merge the branch only when the gate passes.
 
 ## Reporting issues
 

@@ -1,6 +1,6 @@
 # Quickstart
 
-[Install Generate](../README.md#install) at an exact commit. The [package index](../README.md#generate) lists all seven roots and links each to its API.
+[Install Generate](../README.md#install) at an exact commit. The [package index](../README.md#generate) lists every root and links each to its API.
 
 ## Run the examples
 
@@ -10,6 +10,8 @@ In a clone, run `rokit install`, `lute setup` and `lute pkg install --vendor`. T
 | --- | --- |
 | Print a brief-bound plan fingerprint | `lute run examples/quickstart.generate.luau` |
 | Describe ordered stages with a publication and its rollback | `lute run examples/modular-wall.generate.luau` |
+| Make a model from words and trace it back to them | `lute run examples/compute-job.luau` |
+| Run one order straight through, then with a director | `lute run examples/workflow.luau` |
 | Keep review-bound revision history | `lute run examples/candidate-revision.luau` |
 | Measure an artifact and stage a blind review packet | `lute run examples/image-tools.luau` |
 | Measure whether a texture tiles | `lute run examples/texture-metrics.luau` |

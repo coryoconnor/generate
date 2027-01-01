@@ -1,0 +1,38 @@
+import contextlib
+import importlib.util
+import json
+import os
+import pathlib
+
+import cloud
+
+
+def missing(work):
+    keys = pathlib.Path(os.environ.get("MODAL_CONFIG_PATH", "~/.modal.toml")).expanduser()
+    lacks = [f"the service has no `{name}`" for name in ("volume", "ledger") if name not in work.place]
+    if "size" not in work.job:
+        lacks.append("the job has no `size`")
+    if not importlib.util.find_spec("modal"):
+        lacks.append("this Python has no `modal` package")
+    if not keys.is_file() and not os.environ.get("MODAL_TOKEN_ID"):
+        lacks.append("Modal is not signed in on this computer")
+    return lacks
+
+
+def run(work, pairs):
+    os.environ["COMPUTE_PLAN"] = json.dumps({"volume": work.place["volume"], "tool": work.tool,
+                                             "size": work.job["size"]})
+    import modal
+    import rented
+
+    @contextlib.contextmanager
+    def opened():
+        with modal.enable_output(), rented.app.run():
+            yield rented.work.remote
+
+    def prices():
+        billing = modal.Workspace.from_context().billing
+        rates = {name: float(value) for name, value in dict(billing.rates()).items()}
+        return rates, float(billing.summary().metered_cost)
+
+    cloud.run(work, pairs, prices, opened, modal.exception.ResourceExhaustedError)

@@ -11,6 +11,9 @@ doc docs/api.md
 doc docs/roblox-api.md
 doc docs/architecture.md
 doc docs/benchmarks.md
+doc docs/compute.md
+doc docs/workflows.md
+doc docs/workflow-api.md
 doc docs/credentials.md
 doc docs/evidence.md
 doc docs/lint.md
@@ -28,6 +31,15 @@ target docs/adapters.md
 target docs/api.md
 target docs/architecture.md
 target docs/benchmarks.md
+target docs/compute.md
+target docs/workflows.md
+target docs/workflow-api.md
+target src/workflow/init.luau
+target compute/make.luau
+target tests/workflow.lute.verify.luau
+target src/compute/init.luau
+target compute/run.py
+target tests/compute-library.lute.verify.luau
 target docs/credentials.md
 target docs/evidence.md
 target docs/lint.md

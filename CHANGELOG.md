@@ -2,6 +2,12 @@
 
 Generate follows [semantic versioning](https://semver.org). While the version is `0.x`, a minor release may change a public contract.
 
+## Unreleased
+
+- Fixed `Mesh.glb.read` and `Mesh.glb.geometry`, which ignored the position, turn and scale of each part. A model of several parts was measured too small and its parts were stacked in the middle. A part placed twice now counts twice, a part outside the scene is not counted, and a scene that shows no mesh is refused, so a budget can pass or fail differently. Measure such models again. `Blender.run` now works with Blender 4.5 and passes on the message when Blender fails.
+- Added `compute/`: [paint, shape, finish, reshape, preview, film, solid, script, sound and Python jobs](docs/compute.md) with a monthly spending cap. The settings choose a tool, a service and the numbers for each kind of content. Connectors run a job on this computer, on Modal, or by hand for Midjourney. `shape` can keep a film-quality master to cut game models from. Added `src/compute`: [`Compute.run` and `Compute.runAll`](docs/api.md#compute) start those jobs, check every byte read and made, enforce budgets and return artifacts and derivations. Added `tools/take-upstream.luau`, which merges a newer Generate into a fork on its own branch and runs the gate there. The rented `shape` image builds CuMesh with a fix for hole filling that could pull a model into spikes. Existing callers need no changes.
+- Added `src/workflow`: [steps, reviews and partial remakes](docs/workflows.md) over injected makers, with receipts and manifests for finished work, and makers for Blender recipes and resizing. Added `src/store`, which keeps originals under their digests in folders, such as one that Google Drive syncs. `local.json` holds their private paths. Added `compute/make.luau`, one command that makes an asset straight through on this computer or stops for a director. It says what each file is for, and removes what nothing uses only when asked. Existing callers need no changes.
+
 ## 0.23.2
 
 - Updated development dependency to Verify 0.35.0.

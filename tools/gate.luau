@@ -16,7 +16,8 @@ local Lute = require "@verify/src/lute"
 local USAGE =
 	"usage: lute run tools/gate.luau [--benchmark] [--only producer]... [--tier name]... [--case id]... [--file spec]... [--name text] [--rerun] [--explain id] [--list]"
 local DIRECTORY = ".lute/tmp/generate-gate"
-local SOURCES = { "lint.config.luau", "src", "tests", "tools", "bench", "examples", "pkg.luau", ".config.luau" }
+local SOURCES =
+	{ "lint.config.luau", "src", "tests", "tools", "bench", "examples", "compute", "pkg.luau", ".config.luau" }
 
 local benchmark = false
 local flags: { string } = {}
