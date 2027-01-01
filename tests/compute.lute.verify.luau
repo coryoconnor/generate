@@ -137,6 +137,74 @@ describe("compute", function()
 		refused({ name = "a/b" }, "each item needs its own `name`")
 	end)
 
+	it("says what is wrong with a sound before it waits or spends", function()
+		local root = start "wrong-sound"
+		fs.writeStringToFile(root .. "/in/tune.ogg", "tune")
+		local models = { long = "long-model", text = "words-model" }
+		local job = { service = "desktop", models = models }
+		fs.writeStringToFile(
+			root .. "/settings.json",
+			json.serialize { cap = {}, services = { desktop = {} }, jobs = { sound = job } }
+		)
+		local function refused(change: { [string]: json.Value }, why: string)
+			local item: { [string]: json.Value } = { name = "rain", prompt = "rain", seed = 1 }
+			for key, value in change do
+				item[key] = value
+			end
+			fs.writeStringToFile(root .. "/in/request.json", json.serialize { items = { item } })
+			local pair = ("%s/in=%s/out"):format(root, root)
+			local command = { "python", "-B", "compute/run.py", "sound", "--settings", root .. "/settings.json", pair }
+			local result = process.run(command)
+			expect(result.ok):toBe(false)
+			expect(result.stderr):toContain(why)
+			expect(fs.exists(root .. "/out")):toBe(false)
+		end
+		refused({ seconds = 5 }, "give `model`, `long` or `short`")
+		refused({ model = "short", seconds = 5 }, "the settings name no `short` model")
+		refused({ model = "long" }, "give `seconds`")
+		refused({ model = "long", seconds = 1001 }, "give `seconds`")
+		refused({ model = "long", audio = "tune.ogg" }, "give `vary`")
+		refused({ model = "long", audio = "gone.ogg", vary = 0.5 }, "no such file in the job folder")
+	end)
+
+	it("drives ComfyUI for pictures and sounds, one model at a time", function()
+		local root = start "comfy"
+		fs.writeStringToFile(root .. "/in/tune.ogg", "tune")
+		local function job(kind: string, models: json.Value, items: { json.Value })
+			fs.writeStringToFile(root .. "/in/request.json", json.serialize { models = models, items = items })
+			return process.run({ "python", "-B", `compute/jobs/{kind}.py`, root .. "/in", root .. "/out" }, {
+				env = { COMFY_HOME = FIXTURES, COMFY_PYTHON = "python", COMFY_PORT = "8231" },
+			})
+		end
+		local function made(kind: string, models: json.Value, items: { json.Value }, suffix: string)
+			local result = job(kind, models, items)
+			expect(result.stderr):toBe ""
+			return function(name: string, wanted: { string })
+				local text = read(`{root}/out/{name}.{suffix}`)
+				for _, part in wanted do
+					expect(text):toContain(part)
+				end
+			end
+		end
+		local sound = made("sound", { long = "long-model", short = "short-model", text = "words" }, {
+			{ name = "click", prompt = "a click", seed = 1, seconds = 2, model = "short" },
+			{ name = "calm", prompt = "calm", seed = 2, seconds = 60, model = "long" },
+			{ name = "again", prompt = "calm", seed = 3, audio = "tune.ogg", vary = 0.65, model = "long" },
+		}, "flac")
+		sound("calm", { '"order": "1"', '"ckpt_name": "long-model"', '"seconds": 60', '"denoise": 1.0', '"steps": 8' })
+		sound("again", { '"order": "2"', '"audio": "again.ogg"', '"denoise": 0.65', '"class_type": "VAEEncodeAudio"' })
+		sound("click", { '"order": "3"', '"ckpt_name": "short-model"', '"seconds": 2' })
+		local crash = { name = "bad", prompt = "crash", seed = 1, seconds = 2, model = "short" }
+		local stopped = job("sound", { short = "short-model", text = "words" }, { crash })
+		expect(stopped.ok):toBe(false)
+		expect(stopped.stderr):toContain "ComfyUI stopped:"
+		expect(stopped.stderr):toContain "fatal exception: stand-in"
+		local picture = made("paint", { image = "picture", text = "words", pixels = "pixels", family = "flux3" }, {
+			{ name = "crate", prompt = "a crate", seed = 7, width = 512, height = 512, references = { "tune.ogg" } },
+		}, "png")
+		picture("crate", { '"unet_name": "picture"', '"images.image0"', '"image": "0_0.ogg"', '"steps": 16' })
+	end)
+
 	it("tries again when the service is busy", function()
 		local root = start "busy"
 		fs.writeStringToFile(root .. "/busy", "")

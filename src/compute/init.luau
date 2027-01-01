@@ -8,7 +8,7 @@ local Json = require "./core/ordered-json"
 local Secret = require "./core/secret"
 local Validation = require "./core/validation"
 
-export type Kind = "paint" | "shape" | "finish" | "reshape" | "preview" | "solid" | "script"
+export type Kind = "paint" | "shape" | "finish" | "reshape" | "preview" | "solid" | "script" | "sound"
 export type Item = { [string]: unknown }
 export type Ran = { ok: boolean, stdout: string, stderr: string }
 export type Host = {
@@ -58,13 +58,17 @@ type Receipt = {
 	made: { [string]: string },
 }
 
-local KINDS = Validation.words "paint shape finish reshape preview solid script"
+local KINDS = Validation.words "paint shape finish reshape preview solid script sound"
 local GLB = "model/gltf-binary"
 local MEDIA_TYPES: { [string]: string } = {
 	png = "image/png",
 	glb = GLB,
 	obj = "model/obj",
 	json = "application/json",
+	flac = "audio/flac",
+	ogg = "audio/ogg",
+	mp3 = "audio/mpeg",
+	wav = "audio/wav",
 }
 
 local function failure(stage: Stage, reason: string): Result return { ok = false, stage = stage, reason = reason } end
@@ -79,6 +83,14 @@ end
 
 local function mediaType(output: Output): string?
 	return output.mediaType or MEDIA_TYPES[string.lower(string.match(output.file, "%.(%w+)$") or "")]
+end
+
+local function itemOf(job: Job, file: string): Item?
+	if #job.items == 1 then return job.items[1] end
+	for _, item in job.items do
+		if type(item.name) == "string" and item.name == string.match(file, "^(.*)%.%w+$") then return item end
+	end
+	return nil
 end
 
 local function validate(job: Job): string?
@@ -182,11 +194,13 @@ local function collect(config: Config, prepared: Prepared): Result
 	for role, model in receipt.models do
 		environment["model." .. role] = model
 	end
-	local seed = if #job.items == 1 then job.items[1].seed else nil
 	local parameters =
 		Generate.fingerprint { kind = job.kind, items = job.items, models = receipt.models, read = prepared.read }
 	local made: { Made } = {}
 	for _, output in job.outputs do
+		local item: Item = itemOf(job, output.file) or {}
+		local seed = item.seed
+		local own = if type(item.model) == "string" then receipt.models[item.model] else nil
 		local claimed = receipt.made[output.file]
 		if claimed == nil then return failure("reply", `the job did not make {output.file}`) end
 		local found, bytes = pcall(host.read, `{prepared.folder}/out/{output.file}`)
@@ -214,7 +228,7 @@ local function collect(config: Config, prepared: Prepared): Result
 				tool = "generate-compute/" .. job.kind,
 				toolVersion = receipt.version,
 				provider = receipt.service,
-				model = receipt.models.image or receipt.models.mesh,
+				model = own or receipt.models.image or receipt.models.mesh,
 				seed = if seed ~= nil then tostring(seed) else nil,
 				parametersFingerprint = parameters,
 				deterministic = false,

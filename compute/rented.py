@@ -7,7 +7,7 @@ import time
 
 import modal
 
-from images import modelling, painting, shaping, solving
+from images import modelling, painting, shaping, solving, sounding
 
 STARTED = time.time()
 PLAN = json.loads(os.environ.get("COMPUTE_PLAN", "{}"))
@@ -52,6 +52,11 @@ def blender(script):
 @job("paint", painting)
 def paint(files):
     return work(["python", "/jobs/paint.py"], files)
+
+
+@job("sound", sounding)
+def sound(files):
+    return work(["python", "/jobs/sound.py"], files)
 
 
 @job("shape", shaping)

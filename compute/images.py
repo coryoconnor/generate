@@ -21,18 +21,23 @@ def with_jobs(image):
     return image.add_local_dir(HERE / "jobs", "/jobs", ignore=["__pycache__"]).add_local_python_source("images")
 
 
-def link(kind, name):
-    return f"rm -rf /comfy/models/{kind} && ln -s /models/paint/{name} /comfy/models/{kind}"
+def link(job, kind):
+    return f"rm -rf /comfy/models/{kind} && ln -s /models/{job}/{kind} /comfy/models/{kind}"
 
 
-painting = with_jobs(
+comfy = (
     modal.Image.debian_slim(python_version="3.12").apt_install("git", "libgl1", "libglib2.0-0")
     .pip_install("torch==2.11.0", "torchvision==0.26.0", "torchaudio==2.11.0", index_url=WHEELS)
     .run_commands(clone("https://github.com/comfyanonymous/ComfyUI.git", COMFY, "/comfy"))
-    .run_commands("pip install -r /comfy/requirements.txt numpy==2.5.5 transformers==5.27.1 tokenizers==0.23.3")
-    .run_commands(link("diffusion_models", "diffusion_models"), link("text_encoders", "text_encoders"),
-                  link("vae", "vae"))
-    .env({"COMFY_HOME": "/comfy", "COMFY_PYTHON": "python"}))
+    .run_commands("pip install -r /comfy/requirements.txt numpy==2.5.5 transformers==5.27.1 tokenizers==0.23.3"))
+COMFY_ENVIRONMENT = {"COMFY_HOME": "/comfy", "COMFY_PYTHON": "python"}
+
+painting = with_jobs(
+    comfy.run_commands(link("paint", "diffusion_models"), link("paint", "text_encoders"), link("paint", "vae"))
+    .env(COMFY_ENVIRONMENT))
+
+sounding = with_jobs(
+    comfy.run_commands(link("sound", "checkpoints"), link("sound", "text_encoders")).env(COMFY_ENVIRONMENT))
 
 shaping = with_jobs(
     modal.Image.from_registry("nvidia/cuda:12.8.1-devel-ubuntu22.04", add_python="3.11")

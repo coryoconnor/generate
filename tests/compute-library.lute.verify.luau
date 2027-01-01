@@ -23,13 +23,17 @@ local function world(name: string, service: string, cap: number?): World
 	fs.createDirectory(root, { makeParents = true })
 	local size = { gpu = "small", rate = "gpu_hour_cost_small", cores = 1, memory_gib = 1, minutes = 60 }
 	local jobs: { [string]: json.Value } = {}
-	for _, kind in { "paint", "shape" } do
-		jobs[kind] = { service = service, models = { image = kind .. "-model" }, size = size }
+	for _, kind in { "paint", "shape", "sound" } do
+		local models = { image = kind .. "-model", long = "long-model", short = "short-model", text = "words" }
+		jobs[kind] = { service = service, models = models, size = size }
 	end
 	local settings = {
 		cap = { dollars_a_month = cap or 5 },
 		services = {
-			desktop = { python = { paint = "python", shape = "python" }, turn = { "python", FIXTURES .. "/worker.py" } },
+			desktop = {
+				python = { paint = "python", shape = "python", sound = "python" },
+				turn = { "python", FIXTURES .. "/worker.py" },
+			},
 			modal = { volume = "models", ledger = root .. "/ledger.jsonl", idle_seconds = 0 },
 		},
 		jobs = jobs,
@@ -132,6 +136,25 @@ describe("compute library", function()
 		local contract: Generate.ProvenanceContract = { requireParentLineage = true, requiredRightsFacts = {} }
 		local known = { [picture.artifact.id] = picture.derivation, [model.artifactId] = model }
 		expect(#Generate.provenanceFaults(model, contract, known, model.artifactId)):toBe(0)
+	end)
+
+	it("records the seed and the model of each item in a batch", function()
+		local at = world("batch", "desktop")
+		local job: Compute.Job = { kind = "sound", items = {}, outputs = {} }
+		for index, model in { "long", "short" } do
+			local name = model .. "-wave"
+			local item: Compute.Item =
+				{ name = name, prompt = "a wave", seed = 6 + index, seconds = 5, model = model, copies = HOUSE }
+			table.insert(job.items, item)
+			table.insert(
+				job.outputs,
+				{ file = name .. ".glb", artifactId = name, locator = `{at.root}/kept/{name}.glb` }
+			)
+		end
+		local result = Compute.run(at.config, job)
+		assert(result.ok, if result.ok then "" else result.reason)
+		expectShape(result.made[1].derivation, { invocation = { seed = "7", model = "long-model" } })
+		expectShape(result.made[2].derivation, { invocation = { seed = "8", model = "short-model" } })
 	end)
 
 	it("refuses a wrong request before it runs anything", function()

@@ -4,19 +4,30 @@ import pathlib
 import re
 import time
 
-KINDS = ("paint", "shape", "finish", "reshape", "preview", "solid", "script")
+KINDS = ("paint", "shape", "finish", "reshape", "preview", "solid", "script", "sound")
 IN_BLENDER = ("finish", "reshape", "preview", "script")
 FILES = {"paint": "references", "shape": "image", "finish": "full", "reshape": "model", "preview": "model",
-         "solid": "model", "script": "script"}
+         "solid": "model", "script": "script", "sound": "audio"}
 
 
-def wrong(kind, item, source):
+def unheard(item, models):
+    missing = [name for name in (item.get("model"), "text") if not models.get(name)]
+    if item.get("model") not in ("long", "short"):
+        return "give `model`, `long` or `short`"
+    if missing:
+        return f"the settings name no `{missing[0]}` model for sound"
+    if item.get("audio"):
+        return None if 0 < item.get("vary", 0) <= 1 else "give `vary`, above 0 and at most 1"
+    return None if 1 <= item.get("seconds", 0) <= 1000 else "give `seconds`, from 1 to 1000"
+
+
+def wrong(kind, item, source, models):
     named = item.get(FILES[kind], [])
     for name in [*(named if isinstance(named, list) else [named]), *filter(None, [item.get("low")])]:
         path = (source / name).resolve()
         if source.resolve() not in path.parents or not path.is_file():
             return f"no such file in the job folder: {name}"
-    if kind != "paint":
+    if kind not in ("paint", "sound"):
         if not named:
             return f"give `{FILES[kind]}`"
         if kind == "finish" and not (item.get("metres", 0) > 0 and (item.get("faces") or item.get("low"))):
@@ -26,6 +37,8 @@ def wrong(kind, item, source):
         return "the prompt is empty"
     if not isinstance(item.get("seed"), int):
         return "give `seed`, a whole number"
+    if kind == "sound":
+        return unheard(item, models)
     if len(named) > 10:
         return f"{len(named)} reference pictures; the most is 10"
     sides = [item.get("width"), item.get("height")]
@@ -38,6 +51,7 @@ def request_for(kind, job, source):
     source = pathlib.Path(source)
     request = json.loads((source / "request.json").read_text(encoding="utf-8"))
     items, names = request.get("items"), set()
+    models = {**job.get("models", {}), **request.get("models", {})}
     if not items:
         raise SystemExit(f"{source}: the request has no items")
     for item in items:
@@ -45,9 +59,9 @@ def request_for(kind, job, source):
         if not re.fullmatch(r"[\w-]+", name) or name in names:
             raise SystemExit(f"{source}: each item needs its own `name` of letters, digits, _ or -")
         names.add(name)
-        if problem := wrong(kind, item, source):
+        if problem := wrong(kind, item, source, models):
             raise SystemExit(f"{source}: {name}: {problem}")
-    return {**request, "models": {**job.get("models", {}), **request.get("models", {})}}
+    return {**request, "models": models}
 
 
 def digests(root, paths):
