@@ -55,8 +55,8 @@ def digests(root, paths):
 
 
 def version():
-    text = (pathlib.Path(__file__).resolve().parents[1] / "pkg.luau").read_text(encoding="utf-8")
-    return re.search(r'version = "([^"]+)"', text)[1]
+    text = (pathlib.Path(__file__).resolve().parents[1] / "CHANGELOG.md").read_text(encoding="utf-8")
+    return re.search(r"^## (\d+\.\d+\.\d+)$", text, re.M)[1]
 
 
 def receipt(source, target, service, kind, request, began, dollars, **more):
