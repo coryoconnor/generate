@@ -7,7 +7,7 @@ import time
 
 import modal
 
-from images import modelling, painting, shaping
+from images import modelling, painting, shaping, solving
 
 STARTED = time.time()
 PLAN = json.loads(os.environ.get("COMPUTE_PLAN", "{}"))
@@ -67,3 +67,18 @@ def finish(files):
 @job("preview", modelling)
 def preview(files):
     return work(blender("preview.py"), files)
+
+
+@job("reshape", modelling)
+def reshape(files):
+    return work(blender("reshape.py"), files)
+
+
+@job("script", modelling)
+def script(files):
+    return work(blender("script.py"), files)
+
+
+@job("solid", solving)
+def solid(files):
+    return work(["python", "/jobs/solid.py"], files)

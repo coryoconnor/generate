@@ -1,12 +1,12 @@
 import argparse
 import json
+import os
 import pathlib
+import re
 import sys
 
 import desktop
-from common import request_for
-
-KINDS = ("paint", "shape", "finish", "preview")
+from common import KINDS, request_for
 
 
 def settings_from(path):
@@ -19,6 +19,12 @@ def settings_from(path):
     return value
 
 
+def folder(text):
+    if os.name == "nt":
+        text = re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:", text)
+    return pathlib.Path(text).resolve()
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
@@ -29,9 +35,11 @@ def main():
     given = parser.parse_args()
     settings = settings_from(given.settings)
     job = settings["jobs"][given.kind]
-    pairs = [tuple(pathlib.Path(part).resolve() for part in folder.split("=", 1)) for folder in given.folders]
+    pairs = [tuple(map(folder, pair.split("=", 1))) for pair in given.folders]
+    if any(len(pair) != 2 for pair in pairs):
+        parser.error("give each job as IN=OUT")
     for source, _ in pairs:
-        request_for(job, source)
+        request_for(given.kind, job, source)
     service = settings["services"][job["service"]]
     if job["service"] == "desktop":
         desktop.run(given.kind, job, service, pairs)

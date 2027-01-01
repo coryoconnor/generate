@@ -1,5 +1,7 @@
 import json
+import os
 import pathlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -81,7 +83,8 @@ def main():
         ins.mkdir()
         outs.mkdir()
         command = [required("COMFY_PYTHON"), "main.py", "--port", str(PORT), "--listen", "127.0.0.1",
-                   "--disable-all-custom-nodes", "--input-directory", str(ins), "--output-directory", str(outs)]
+                   "--disable-all-custom-nodes", "--input-directory", str(ins), "--output-directory", str(outs),
+                   *shlex.split(os.environ.get("COMFY_ARGUMENTS", ""))]
         with log.open("w") as sink, subprocess.Popen(command, cwd=comfy, stdout=sink, stderr=sink) as server:
             try:
                 until = time.monotonic() + 180

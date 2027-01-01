@@ -1,10 +1,28 @@
 import concurrent.futures
+import contextlib
 import json
 import os
 import time
 
 import budget
 from common import receipt, request_for
+
+
+@contextlib.contextmanager
+def started(app, busy, waits=(5, 15, 30, 60)):
+    for wait in (*waits, None):
+        running = app.run()
+        try:
+            running.__enter__()
+            break
+        except busy:
+            if wait is None:
+                raise
+            print(f"the service is busy; trying again in {wait} s", flush=True)
+            time.sleep(wait)
+    with contextlib.ExitStack() as stack:
+        stack.push(running)
+        yield
 
 
 def run(kind, job, service, pairs, cap, ledger_path):
@@ -22,7 +40,8 @@ def run(kind, job, service, pairs, cap, ledger_path):
     def send(pair):
         source, target = pair
         files = {path.relative_to(source).as_posix(): path.read_bytes() for path in source.rglob("*") if path.is_file()}
-        files["request.json"] = json.dumps(request_for(job, source)).encode()
+        request = request_for(kind, job, source)
+        files["request.json"] = json.dumps(request).encode()
         answer = getattr(rented, kind).remote(files)
         target.mkdir(parents=True, exist_ok=True)
         for name, data in answer["files"].items():
@@ -33,13 +52,13 @@ def run(kind, job, service, pairs, cap, ledger_path):
             path.write_bytes(data)
         (target / "log.txt").write_text(answer["log"], encoding="utf-8")
         paid = answer["ended"] - answer["started"] + service.get("idle_seconds", 5)
-        receipt(target, "modal", kind, job, time.time() - asked, paid / 3600 * price, paid_seconds=round(paid, 1),
+        receipt(source, target, "modal", kind, request, asked, paid / 3600 * price, paid_seconds=round(paid, 1),
                 waited_seconds=round(answer["began"] - asked, 1), computer=size.get("gpu") or "processor")
         return paid / 3600 * price
 
     ready = False
     try:
-        with modal.enable_output(), rented.app.run():
+        with modal.enable_output(), started(rented.app, modal.exception.ResourceExhaustedError):
             ready = True
             print(f"ready after {time.time() - asked:.0f} s", flush=True)
             with concurrent.futures.ThreadPoolExecutor(len(pairs)) as pool:

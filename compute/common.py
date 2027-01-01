@@ -1,13 +1,71 @@
+import hashlib
 import json
+import pathlib
+import re
+import time
+
+KINDS = ("paint", "shape", "finish", "reshape", "preview", "solid", "script")
+IN_BLENDER = ("finish", "reshape", "preview", "script")
+FILES = {"paint": "references", "shape": "image", "finish": "full", "reshape": "model", "preview": "model",
+         "solid": "model", "script": "script"}
 
 
-def request_for(job, source):
+def wrong(kind, item, source):
+    named = item.get(FILES[kind], [])
+    for name in [*(named if isinstance(named, list) else [named]), *filter(None, [item.get("low")])]:
+        path = (source / name).resolve()
+        if source.resolve() not in path.parents or not path.is_file():
+            return f"no such file in the job folder: {name}"
+    if kind != "paint":
+        if not named:
+            return f"give `{FILES[kind]}`"
+        if kind == "finish" and not (item.get("metres", 0) > 0 and (item.get("faces") or item.get("low"))):
+            return "give `metres`, and `faces` or `low`"
+        return "give `steps`" if kind == "reshape" and not item.get("steps") else None
+    if not str(item.get("prompt", "")).strip():
+        return "the prompt is empty"
+    if not isinstance(item.get("seed"), int):
+        return "give `seed`, a whole number"
+    if len(named) > 10:
+        return f"{len(named)} reference pictures; the most is 10"
+    sides = [item.get("width"), item.get("height")]
+    if not all(isinstance(side, int) and side >= 256 and side % 16 == 0 for side in sides):
+        return f"{sides[0]}x{sides[1]}: each side is a multiple of 16, 256 or more"
+    return None
+
+
+def request_for(kind, job, source):
+    source = pathlib.Path(source)
     request = json.loads((source / "request.json").read_text(encoding="utf-8"))
+    items, names = request.get("items"), set()
+    if not items:
+        raise SystemExit(f"{source}: the request has no items")
+    for item in items:
+        name = str(item.get("name", ""))
+        if not re.fullmatch(r"[\w-]+", name) or name in names:
+            raise SystemExit(f"{source}: each item needs its own `name` of letters, digits, _ or -")
+        names.add(name)
+        if problem := wrong(kind, item, source):
+            raise SystemExit(f"{source}: {name}: {problem}")
     return {**request, "models": {**job.get("models", {}), **request.get("models", {})}}
 
 
-def receipt(target, service, kind, job, seconds, dollars, **more):
+def digests(root, paths):
+    return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(paths)}
+
+
+def version():
+    text = (pathlib.Path(__file__).resolve().parents[1] / "pkg.luau").read_text(encoding="utf-8")
+    return re.search(r'version = "([^"]+)"', text)[1]
+
+
+def receipt(source, target, service, kind, request, began, dollars, **more):
+    seconds, inputs = time.time() - began, [path for path in source.rglob("*") if path.is_file()]
+    made = [path for path in target.rglob("*") if path.is_file() and path.stat().st_mtime >= began - 2
+            and target / "job" not in path.parents and path.name not in ("receipt.json", "times.json", "log.txt")]
     record = {"service": service, "kind": kind, "seconds": round(seconds, 1), "dollars": round(dollars, 4),
-              "models": job.get("models", {}), **more}
+              "generate": version(), "models": request["models"], "items": request["items"],
+              "read": digests(source, [path for path in inputs if path.name != "request.json"]),
+              "made": digests(target, made), **more}
     (target / "receipt.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"{kind} on {service}: {seconds:.0f} s, ${dollars:.3f} -> {target}", flush=True)

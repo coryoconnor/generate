@@ -68,3 +68,6 @@ modelling = with_jobs(
                   f"grep '{BLENDER}.tar.xz' | sha256sum -c - && tar xf {BLENDER}.tar.xz && rm {BLENDER}.tar.xz && "
                   f"ln -s /opt/{BLENDER}/blender /usr/local/bin/blender")
     .env({"NVIDIA_DRIVER_CAPABILITIES": "all"}))
+
+solving = with_jobs(
+    modal.Image.debian_slim(python_version="3.12").pip_install("numpy==2.4.6", "scipy==1.17.1", "scikit-image==0.26.0"))

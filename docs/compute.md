@@ -7,22 +7,32 @@
 | `paint` | A PNG from a prompt and optional reference pictures | ComfyUI and a FLUX model |
 | `shape` | A detailed GLB, and a small one when `faces` is set, from one picture | TRELLIS.2 |
 | `finish` | A game-size GLB with baked color, roughness, metalness and normal pictures | Blender 4.5 |
-| `preview` | Eevee pictures of a GLB | Blender 4.5 |
+| `reshape` | A GLB scaled, bent, cut, collapsed or recolored, with its texture kept | Blender 4.5 |
+| `preview` | Eevee pictures of a GLB or FBX, and its size and triangles | Blender 4.5 |
+| `solid` | A closed OBJ from a leaky GLB, for sculpting over | Python with NumPy, SciPy and scikit-image |
+| `script` | Whatever your own Blender script writes | Blender 4.5 |
 
 ```console
 python compute/run.py paint --settings settings.json jobs/crate=made/crate
 ```
 
-Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the service, seconds, dollars and models. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
+Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the service, seconds, dollars, models, Generate version, the whole request, and the SHA-256 of every file it `read` and `made`. The [lineage example](../examples/compute-lineage.luau) follows those digests from a finished model back to its prompt and builds [derivations](api.md#revisions-and-provenance) that a delivery can require. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
 
 ## Requests
 
-`request.json` holds `items`. Each item has a `name`, and:
+`request.json` holds `items`. A mistake in one is refused before the job waits or spends. Each item has a `name` of letters, digits, `_` or `-`, and:
 
 - `paint`: `prompt`, `seed`, `width`, `height`, optional `references` and `steps` (16).
 - `shape`: `image`, optional `seed` (42), `presimplify` (2,000,000), `full_faces` (200,000) and `faces`.
 - `finish`: `full`, `metres`, then `faces` or `low`. Optional `measure` (`height`, else the longest side), `pixels` (1024), `metal` (true) and `reach` (0.03).
-- `preview`: `model`, optional `turns` in degrees (`[35]`) and `pixels` (768).
+- `reshape`: `model` and `steps`, each with `do`: `scale` (`width`, `height`), `collapse` (`amount`, `start`, `spread`), `bend` (`at`, `degrees`), `cut` (`keep`, `radius`), `recolor` (`pale`, `to`, `grey`, `edge`) or `tint` (`by`, three factors). They run in order.
+- `preview`: `model`, optional `turns` in degrees from its front (`[35]`) and `pixels` (768). `studio` adds a ground and a camera lens, and turns through `[0, 45, 90, 180]`. Set `raw` for a model that `finish` has not placed, whose front is the other way.
+- `solid`: `model`, optional `voxel` (0.0025), `close` (1) and `thin` (5): voxels to close, and half the thinnest part to keep.
+- `script`: `script`, optional `arguments` and `folders` to create first. `{root}` in an argument becomes the job folder.
+
+`script` keeps private work private: put your script and the files it reads in `IN`, laid out as in your repository. It runs on a copy, and only the files it writes come back. Nothing about it belongs in this repository.
+
+`finish`, `reshape` and `preview` write `<name>.json` with the triangles and the low corner, high corner and size in metres, so two services can be compared.
 
 Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can see from outside before it reduces the mesh, so hidden inner walls do not break through. A wall seen through an opening stays, and can still break through when `faces` is low: a vented lantern broke at 3,000 and held at 8,000. Look at a `preview` before you accept a model. It refuses when the mesh cannot reach `faces`. Use `low` only for a mesh reduced elsewhere.
 
@@ -32,7 +42,7 @@ Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can 
 {
   "cap": { "dollars_a_month": 30 },
   "services": {
-    "desktop": { "python": { "paint": "python", "shape": "python" }, "blender": "blender" },
+    "desktop": { "python": { "paint": "python", "shape": "python", "solid": "python" }, "blender": "blender" },
     "modal": { "volume": "generate-models", "ledger": "~/compute-ledger.jsonl" }
   },
   "jobs": {
@@ -45,7 +55,7 @@ Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can 
 - `jobs.<kind>.models` names model files: `image`, `text`, `pixels` and `family` for `paint`.
 - `jobs.<kind>.size` applies to a rented computer: `gpu`, its price name `rate`, `cores`, `memory_gib`, `minutes`, `start_minutes` (10) and `at_once`.
 - `services.desktop.turn` is a command prefix that waits for a shared graphics card. `{job}` becomes the kind. A job with `"waits": false` skips it. `turn_folder` is where it runs.
-- `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`.
+- `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`. `COMFY_ARGUMENTS` adds options to ComfyUI, such as `--vram-headroom 4 --disable-pinned-memory` to leave memory to other programs.
 - A `local.json` beside the settings file adds private fields to a service, such as paths. Keep it out of version control.
 
 ## Spending

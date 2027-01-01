@@ -1,5 +1,6 @@
 import contextlib
 import os
+import pathlib
 import subprocess
 import sys
 from unittest.mock import MagicMock
@@ -11,6 +12,16 @@ RATES = {"gpu_hour_cost_small": 1.0, "cpu_hour_cost": 0.1, "mem_gib_hour_cost": 
 
 def is_local():
     return True
+
+
+class exception:
+    class ResourceExhaustedError(Exception):
+        pass
+
+
+class Busy(contextlib.nullcontext):
+    def __enter__(self):
+        raise exception.ResourceExhaustedError("too many starts")
 
 
 class Workspace:
@@ -27,6 +38,10 @@ class App:
         pass
 
     def run(self):
+        busy = os.environ.get("FAKE_BUSY")
+        if busy and pathlib.Path(busy).exists():
+            pathlib.Path(busy).unlink()
+            return Busy()
         return contextlib.nullcontext()
 
     def function(self, **_):

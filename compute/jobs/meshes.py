@@ -1,3 +1,4 @@
+import json
 import math
 
 import bmesh
@@ -35,6 +36,17 @@ def points(mesh):
 
 def triangles(mesh):
     return sum(len(face.vertices) - 2 for face in mesh.polygons)
+
+
+def report(target, name, things):
+    corners = np.concatenate([points(thing.data) @ np.array(thing.matrix_world)[:3, :3].T
+                              + np.array(thing.matrix_world)[:3, 3] for thing in things])
+    low, high = corners.min(0), corners.max(0)
+    record = {"triangles": sum(triangles(thing.data) for thing in things), "low": low.round(4).tolist(),
+              "high": high.round(4).tolist(), "size": (high - low).round(4).tolist()}
+    (target / f"{name}.json").write_text(json.dumps(record) + "\n", encoding="utf-8")
+    print(name, json.dumps(record), flush=True)
+    return low, high
 
 
 def place(mesh, low, middle, scale):

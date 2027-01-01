@@ -3,10 +3,9 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import bpy
-import numpy as np
 from bake import bake
 from job import Clock, folders, inside
-from meshes import load, only, place, points, reduce, triangles, unwrap
+from meshes import load, only, place, points, reduce, report, unwrap
 
 
 def main():
@@ -33,8 +32,7 @@ def main():
         only(low)
         bpy.ops.export_scene.gltf(filepath=str(inside(target, item["name"] + ".glb")), export_format="GLB",
                                   use_selection=True, export_apply=True, export_yup=True)
-        size = np.ptp(points(low.data), axis=0).round(3).tolist()
-        print("finished", item["name"], "triangles", triangles(low.data), "metres", size, flush=True)
+        report(target, item["name"], [low])
         clock.mark(item["name"])
 
 
