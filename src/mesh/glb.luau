@@ -1,5 +1,6 @@
 --!strict
 
+local Place = require "./place"
 local object = require("../core/validation").object
 
 export type Vector = { x: number, y: number, z: number }
@@ -48,8 +49,24 @@ local function u32(bytes: string, at: number): number
 	return buffer.readu32(buffer.fromstring(string.sub(bytes, at, at + 3)), 0)
 end
 
-type Part = { position: Object, indices: Object?, material: Material? }
+type Part = { position: Object, indices: Object?, material: Material?, place: Place.Matrix }
 type File = { document: Object, binaryStart: number, parts: { Part }, reading: Reading }
+
+local function placed(place: Place.Matrix, min: Vector, max: Vector): Bounds
+	local low: Vector = { x = math.huge, y = math.huge, z = math.huge }
+	local high: Vector = { x = -math.huge, y = -math.huge, z = -math.huge }
+	for corner = 0, 7 do
+		local x, y, z = Place.apply(
+			place,
+			if corner % 2 == 0 then min.x else max.x,
+			if corner // 2 % 2 == 0 then min.y else max.y,
+			if corner // 4 == 0 then min.z else max.z
+		)
+		low = { x = math.min(low.x, x), y = math.min(low.y, y), z = math.min(low.z, z) }
+		high = { x = math.max(high.x, x), y = math.max(high.y, y), z = math.max(high.z, z) }
+	end
+	return { min = low, max = high }
+end
 
 local function parse(bytes: string, decode: Decode): (File?, string)
 	if #bytes < 20 or u32(bytes, 1) ~= MAGIC then return nil, "not a binary glTF file" end
@@ -78,7 +95,18 @@ local function parse(bytes: string, decode: Decode): (File?, string)
 	local triangles, vertices = 0, 0
 	local low: Vector = { x = math.huge, y = math.huge, z = math.huge }
 	local high: Vector = { x = -math.huge, y = -math.huge, z = -math.huge }
-	for meshIndex, rawMesh in list(document.meshes) do
+	local meshes = list(document.meshes)
+	local scene = referenced(list(document.scenes), document.scene or 0)
+	local shown: { number }? = nil
+	if scene and type(scene.nodes) == "table" then
+		local indices: { number } = {}
+		for _, index in list(scene.nodes) do
+			if type(index) == "number" then table.insert(indices, index) end
+		end
+		shown = indices
+	end
+	local places = Place.placements(list(document.nodes), #meshes, shown)
+	for meshIndex, rawMesh in meshes do
 		local mesh = record(rawMesh)
 		local name = if type(mesh.name) == "string" then mesh.name else `mesh{meshIndex}`
 		for _, rawPrimitive in list(mesh.primitives) do
@@ -99,18 +127,22 @@ local function parse(bytes: string, decode: Decode): (File?, string)
 			if corners % 3 ~= 0 then return nil, `{name} has a corner count that is not a multiple of three` end
 			local materialIndex = primitive.material
 			local material = if type(materialIndex) == "number" then materials[materialIndex + 1] else nil
-			table.insert(parts, { position = position, indices = indices, material = material })
-			table.insert(primitives, {
-				mesh = name,
-				vertices = count,
-				triangles = corners // 3,
-				material = if material then material.name else nil,
-				bounds = { min = min, max = max },
-			})
-			triangles += corners // 3
-			vertices += count
-			low = { x = math.min(low.x, min.x), y = math.min(low.y, min.y), z = math.min(low.z, min.z) }
-			high = { x = math.max(high.x, max.x), y = math.max(high.y, max.y), z = math.max(high.z, max.z) }
+			for _, place in places[meshIndex] do
+				local bounds = placed(place, min, max)
+				table.insert(parts, { position = position, indices = indices, material = material, place = place })
+				table.insert(primitives, {
+					mesh = name,
+					vertices = count,
+					triangles = corners // 3,
+					material = if material then material.name else nil,
+					bounds = bounds,
+				})
+				triangles += corners // 3
+				vertices += count
+				local from, to = bounds.min, bounds.max
+				low = { x = math.min(low.x, from.x), y = math.min(low.y, from.y), z = math.min(low.z, from.z) }
+				high = { x = math.max(high.x, to.x), y = math.max(high.y, to.y), z = math.max(high.z, to.z) }
+			end
 		end
 	end
 	if #primitives == 0 then return nil, "the file has no mesh primitives" end
@@ -195,6 +227,17 @@ local function geometry(bytes: string, decode: Decode): GeometryResult
 		if not part.indices then
 			for index = 1, #indices do
 				indices[index] = index - 1
+			end
+		end
+		if part.place ~= Place.IDENTITY then
+			for index = 1, #positions, 3 do
+				positions[index], positions[index + 1], positions[index + 2] =
+					Place.apply(part.place, positions[index], positions[index + 1], positions[index + 2])
+			end
+			if Place.mirrored(part.place) then
+				for index = 1, #indices, 3 do
+					indices[index + 1], indices[index + 2] = indices[index + 2], indices[index + 1]
+				end
 			end
 		end
 		local material = part.material

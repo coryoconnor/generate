@@ -155,7 +155,8 @@ local function run(config: Config, job: Job): Result
 		job.locator,
 	}
 	if not ran.ok or not string.find(ran.stdout, "generate-blender: exported", 1, true) then
-		return failure("run", "Blender did not export the model")
+		local said = string.match(ran.stderr, "([^\r\n]+)%s*$")
+		return failure("run", "Blender did not export the model" .. if said then `: {said}` else "")
 	end
 	local bytes = host.read(job.locator)
 	local measured = Glb.read(bytes, host.decode)
