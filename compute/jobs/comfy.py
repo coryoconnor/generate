@@ -34,7 +34,7 @@ def said(log):
 
 
 @contextlib.contextmanager
-def serving(clock, *more):
+def serving(clock):
     comfy, port = required("COMFY_HOME"), os.environ.get("COMFY_PORT", "8199")
     if ready():
         raise SystemExit(f"something already answers on port {port}")
@@ -44,7 +44,7 @@ def serving(clock, *more):
         outs.mkdir()
         command = [required("COMFY_PYTHON"), "main.py", "--port", port, "--listen", "127.0.0.1",
                    "--disable-all-custom-nodes", "--input-directory", str(ins), "--output-directory", str(outs),
-                   *more, *shlex.split(os.environ.get("COMFY_ARGUMENTS", ""))]
+                   *shlex.split(os.environ.get("COMFY_ARGUMENTS", ""))]
 
         def render(nodes):
             graph = {key: {"class_type": kind, "inputs": inputs} for key, (kind, inputs) in nodes.items()}

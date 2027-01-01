@@ -27,7 +27,7 @@ def graph(item, models, heard):
 def main():
     source, target, request = folders()
     clock = Clock(target)
-    with serving(clock, "--disable-dynamic-vram") as (ins, render):
+    with serving(clock) as (ins, render):
         for item in sorted(request["items"], key=lambda item: item["model"]):
             heard = None
             if item.get("audio"):
