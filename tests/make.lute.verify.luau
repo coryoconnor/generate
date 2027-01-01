@@ -68,7 +68,10 @@ describe("store", function()
 		local root = "build/store-spec"
 		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
 		local real = host { PYTHONPATH = FIXTURES, PYTHONDONTWRITEBYTECODE = "1", FAKE_VOLUMES = root }
-		real.write(root .. "/settings.json", json.serialize { store = { modal = { connector = "modal" } }, services = {} })
+		real.write(
+			root .. "/settings.json",
+			json.serialize { store = { modal = { connector = "modal" } }, services = {} }
+		)
 		real.write(root .. "/local.json", json.serialize { store = { modal = { volume = "masters" } } })
 		local place = Store.program {
 			command = { "python", "compute/keep.py" },
