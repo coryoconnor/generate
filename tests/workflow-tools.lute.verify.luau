@@ -2,16 +2,33 @@
 
 local fs = require "@std/fs"
 local json = require "@std/json"
+local Compute = require "../src/compute"
 local Generate = require "../src/core"
 local Image = require "../src/image"
 local Roblox = require "../src/roblox"
 local Test = require "./harness"
+local Validation = require "../src/core/validation"
 local Workflow = require "../src/workflow"
+local delivery = require "./fixtures/delivery"
 local sha256 = require "./fixtures/sha256"
+local studio = require "./fixtures/studio"
 
 local describe, it, expect = Test.describe, Test.it, Test.expect
 local HOUSE = fs.readFileToString "tests/fixtures/mesh/house.glb"
 local WALL = { name = "Wall", shape = "block", size = { 4, 3, 3 }, position = { 0, 0, 1.5 }, color = { 0.8, 0.8, 0.7 } }
+
+local COMPUTE: Compute.Config = {
+	command = { "none" },
+	settings = "settings.json",
+	scratch = "scratch",
+	host = {
+		run = function(): Compute.Ran return { ok = false, stdout = "", stderr = "nothing runs here" } end,
+		write = function() end,
+		read = function(path: string): string return if path == "settings.json" then "{}" else error(path, 0) end,
+		digest = sha256,
+		decode = json.deserialize,
+	},
+}
 
 type World = { config: Workflow.Config, files: { [string]: string } }
 
@@ -169,6 +186,50 @@ describe("ready-made makers", function()
 		expect(#Workflow.views(finished.work)[1].candidates):toBe(2)
 	end)
 
+	it("finishes each workflow of the quick settings with no stops", function()
+		local quick = assert(Validation.object(json.deserialize(fs.readFileToString "compute/quick.json")))
+		local count = 0
+		for name, value in assert(Validation.object(quick.workflows)) do
+			if type(name) ~= "string" then continue end
+			local at = studio()
+			local draw = assert(at.config.makers.draw)
+			for kind, maker in Workflow.compute(COMPUTE) do
+				at.config.makers[kind] = { run = draw.run, fields = maker.fields }
+			end
+			local workflow = assert(Workflow.read(name, value))
+			local work = assert(Workflow.open(workflow, { id = "thing", words = "a thing" }))
+			local progress = Workflow.advance(at.config, work)
+			assert(progress.state == "done", if progress.state == "failed" then progress.reason else progress.state)
+			count += 1
+		end
+		expect(count):toBe(4)
+	end)
+
+	it("asks a preview for the same angles that it then looks for", function()
+		for index, wanted in { "[35]", "[0,45,90,180]", "[10,20]" } do
+			local written: { [string]: string } = {}
+			local compute = table.clone(COMPUTE)
+			compute.host = table.clone(COMPUTE.host)
+			compute.host.write = function(path: string, bytes: string) written[path] = bytes end
+			local asks: { { [string]: unknown } } = { {}, { studio = true }, { turns = { 10, 20 } } }
+			local preview = assert(Workflow.compute(compute).preview)
+			preview.run {
+				id = "house",
+				words = "a house",
+				folder = "made",
+				step = { id = "look", uses = "preview", from = {}, ask = {}, tries = 1, keep = {}, files = {} },
+				ask = asks[index],
+				inputs = {},
+				options = { { number = 1, seed = 1 } },
+			}
+			local request = ""
+			for path, bytes in written do
+				if string.find(path, "request.json", 1, true) then request = string.gsub(bytes, "%s", "") end
+			end
+			assert(string.find(request, `"turns":{wanted}`, 1, true), request)
+		end
+	end)
+
 	it("asks every later tool whether it is there before the first step runs", function()
 		local at = world()
 		local maker = blender(at)
@@ -181,6 +242,14 @@ describe("ready-made makers", function()
 		expect(next(at.files)):toBe(nil)
 	end)
 end)
+
+local MODEL = {
+	assetId = "12345",
+	revisionId = "1",
+	assetType = "Model",
+	creationContext = { creator = { groupId = "1000001" } },
+	moderationResult = { moderationState = "Approved" },
+}
 
 describe("briefs", function()
 	local BRIEF = {
@@ -240,44 +309,9 @@ describe("briefs", function()
 		expect(receipt.status):toBe "accepted"
 		local entry = Generate.manifest(receipt, { "house.build.1" }).entries[1]
 		expect(entry.semanticId):toBe "house"
-		local records: { [string]: Roblox.DeliveryRecord } = {}
-		local creator: Roblox.DeliveryCreator = { kind = "group", id = "1000001" }
-		local result = Roblox.delivery.upload({
-			creator = creator,
-			store = {
-				read = function(key) return records[key] end,
-				create = function(key, record)
-					records[key] = record
-					return true
-				end,
-				write = function(key, record) records[key] = record end,
-			},
-			sha256 = sha256,
-			json = {
-				encode = function(value: unknown): string return Generate.orderedJson.value(value) end,
-				decode = json.deserialize,
-			},
-			headers = function() return { ["x-api-key"] = "example-key" } end,
-			send = function(request)
-				local body: { [string]: unknown } = { path = "operations/0a1b-2c3d" }
-				if string.find(request.url, "operations/", 1, true) then
-					body = { done = true, response = { assetId = "70001" } }
-				elseif request.method ~= "POST" then
-					body = {
-						assetId = "70001",
-						revisionId = "1",
-						assetType = "Model",
-						creationContext = { creator = { groupId = creator.id } },
-						moderationResult = { moderationState = "Approved" },
-					}
-				end
-				return { status = 200, body = Generate.orderedJson.value(body) }
-			end,
-			now = function() return 0 end,
-			wait = function() end,
-			polls = 1,
-			interval = 1,
-		}, {
+		local rig = delivery.rig { kind = "group", id = "1000001" }
+		rig.push { delivery.created, delivery.done, delivery.ok(MODEL) }
+		local result = Roblox.delivery.upload(rig.config, {
 			label = entry.locator or "",
 			bytes = at.files[entry.locator or ""],
 			name = "house",

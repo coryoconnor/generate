@@ -10,8 +10,8 @@ class OverCap(SystemExit):
     pass
 
 
-def month(now=None):
-    return (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m")
+def month():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m")
 
 
 def hourly(size, rates):

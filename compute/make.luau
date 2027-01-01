@@ -114,9 +114,11 @@ local function home(path: string): string
 	return if rest then string.gsub(tostring(process.homedir()), "\\", "/") .. rest else path
 end
 
+local function privateFile(): string return (string.gsub(settingsPath, "[^/\\]+$", "local.json")) end
+
 local function named(part: string): { [string]: { [string]: unknown } }
 	local merged: { [string]: { [string]: unknown } } = {}
-	local private = string.gsub(settingsPath, "[^/\\]+$", "local.json")
+	local private = privateFile()
 	local own = if fs.exists(private) then decoded(private) else {}
 	for _, group in { decoded(settingsPath)[part], if part == "services" then own else own[part] } do
 		for name, value in Validation.object(group) or {} do
@@ -151,11 +153,15 @@ end
 
 local function configFor(folder: string): Workflow.Config
 	local host: Compute.Host = { run = run, write = write, read = read, digest = digest, decode = json.deserialize }
-	local desktop: { [string]: unknown } = named("services").desktop or {}
-	local blender = if type(desktop.blender) == "string" then desktop.blender else "blender"
+	local blender = "blender"
+	for name, service in named "services" do
+		local here = (service.connector or name) == "desktop"
+		if here and type(service.blender) == "string" then blender = service.blender end
+	end
 	local makers = Workflow.compute {
 		command = { python, HERE .. "/run.py" },
 		settings = settingsPath,
+		private = privateFile(),
 		scratch = folder .. "/scratch",
 		host = host,
 	}

@@ -86,6 +86,7 @@ describe("the make command", function()
 		local settings = {
 			cap = { dollars_a_month = 0 },
 			services = {
+				den = { connector = "desktop", blender = "no-such-blender" },
 				desktop = {
 					python = { paint = "python", shape = "python" },
 					turn = { "python", FIXTURES .. "/worker.py" },
@@ -111,6 +112,7 @@ describe("the make command", function()
 				prop = {
 					steps = { step("paint", { tries = 2, review = "director" }), step("shape", { keep = { "shelf" } }) },
 				},
+				built = { steps = { step("build", { uses = "recipe", files = nil }) } },
 				approved = { steps = { step("shape", { from = {}, uses = "paint", review = "director" }) } },
 			},
 			briefs = {
@@ -173,6 +175,11 @@ describe("the make command", function()
 			false,
 			"the place shelf is not a folder"
 		)
+		expectSays(
+			make("new", "built", "hut", "a hut", "--settings", root .. "/settings.json"),
+			false,
+			"no-such-blender"
+		)
 		expectSays(make("new", "prop", "crate", "another"), false, "already there")
 		expectSays(make("approve", "crate", "paint", "2", "--by", "helper"), false, "waits for director")
 		expectSays(make("approve", "crate", "paint", "2"), false, "--by NAME")
@@ -199,6 +206,9 @@ describe("the make command", function()
 		end
 		expect(models):toBe(1)
 		expect(histories >= 1):toBe(true)
+		real.write(root .. "/made/crate/busy", "yesterday")
+		expectSays(make("run", "crate"), false, "worked on since yesterday")
+		fs.remove(root .. "/made/crate/busy")
 		real.write(root .. "/made/crate/mine.txt", "mine")
 		expectSays(make("files", "crate"), true, "unknown  mine.txt")
 		expectSays(make("files", "crate"), true, "spare  paint-1.glb")
@@ -210,6 +220,10 @@ describe("the make command", function()
 		expect(fs.exists(root .. "/made/crate/paint-1.glb")):toBe(false)
 		expect(fs.exists(root .. "/made/crate/shape-1.glb")):toBe(true)
 		expect(fs.exists(root .. "/made/crate/mine.txt")):toBe(true)
+		expectSays(make("change", "crate", "paint", "steps=9", "--by", "director"), true, "paint waits for director")
+		local changed = fs.readFileToString(root .. "/made/crate/work.json")
+		assert(string.find(changed, '"steps": 9', 1, true), "the change was not recorded")
+		expectSays(make("show", "crate"), true, "paint-4.glb")
 		expect(fs.exists(root .. "/made/crate/busy")):toBe(false)
 	end)
 end)

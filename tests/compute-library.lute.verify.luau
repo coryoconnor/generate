@@ -59,6 +59,7 @@ local function world(name: string, service: string, cap: number?): World
 	local config: Compute.Config = {
 		command = { "python", "compute/run.py" },
 		settings = root .. "/settings.json",
+		private = root .. "/local.json",
 		scratch = root .. "/scratch",
 		host = counted,
 	}

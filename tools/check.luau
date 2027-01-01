@@ -48,10 +48,12 @@ local pythonReasons: { [string]: { string } } = {
 		"compute/budget.py",
 		"compute/cloud.py",
 		"compute/common.py",
-		"compute/connect_desktop.py",
-		"compute/connect_hand.py",
 		"compute/run.py",
 		"compute/tools.py",
+	},
+	["Shares the request checks and the choice of tool with the runner"] = {
+		"compute/connect_desktop.py",
+		"compute/connect_hand.py",
 	},
 	["Stands in for a Python program that compute starts"] = {
 		"tests/fixtures/compute/connect_other.py",

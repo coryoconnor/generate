@@ -4,7 +4,7 @@ local Generate = require "../core"
 local State = require "./state"
 local Types = require "./types"
 
-export type Run = { host: string, environment: { [string]: string }, role: string? }
+export type Run = { host: string, environment: { [string]: string } }
 
 local function references(made: Types.Made): { Generate.ArtifactRef }
 	local result: { Generate.ArtifactRef } = {}
@@ -148,7 +148,7 @@ local function receipt(work: Types.Work, brief: Generate.Brief, run: Run): Gener
 			local judged = if step.judges then byId[step.judges] else chosen
 			local bound = packetOf(work, brief, plan, view, judged, chosen)
 			packet = bound
-			decisions = { decisionOf(bound, event, run.role or "reviewer") }
+			decisions = { decisionOf(bound, event, "reviewer") }
 		end
 		records[index] = {
 			id = step.id,

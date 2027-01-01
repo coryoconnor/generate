@@ -4,6 +4,7 @@ local fs = require "@std/fs"
 local json = require "@std/json"
 local process = require "@std/process"
 local Test = require "./harness"
+local sha256 = require "./fixtures/sha256"
 
 local describe, it, expect = Test.describe, Test.it, Test.expect
 
@@ -12,7 +13,7 @@ local ROOT = "build/compute-spec"
 local MODELS = { image = "picture-model" }
 local CRATE: { [string]: json.Value } = { name = "crate", prompt = "a crate", seed = 7, width = 512, height = 512 }
 
-type Options = { cap: number?, billed: string?, request: json.Value?, busy: string?, rush: string? }
+type Options = { cap: number?, billed: string?, request: json.Value?, busy: string?, rush: string?, stray: string? }
 
 local function start(name: string): string
 	local root = ROOT .. "/" .. name
@@ -54,6 +55,7 @@ local function run(root: string, service: string, options: Options)
 			FAKE_BILLED = options.billed or "0",
 			FAKE_BUSY = options.busy or "",
 			FAKE_RUSH = options.rush or "",
+			FAKE_STRAY = options.stray or "",
 		},
 	})
 end
@@ -102,17 +104,28 @@ describe("compute", function()
 		expect(run(root, "modal", { cap = 2 }).ok):toBe(true)
 	end)
 
+	it("refuses a returned file that would land outside the output folder", function()
+		local root = start "stray"
+		local result = run(root, "modal", { stray = "../stray.txt" })
+		expect(result.ok):toBe(false)
+		expect(result.stderr):toContain "outside the output folder"
+		expect(fs.exists(root .. "/stray.txt")):toBe(false)
+	end)
+
+	it("adds the private fields of a service from the file beside the settings", function()
+		local root = start "private"
+		local turn = { "python", FIXTURES .. "/worker.py", "from-local" }
+		fs.writeStringToFile(root .. "/local.json", json.serialize { desktop = { turn = turn } })
+		expect(run(root, "desktop", {}).ok):toBe(true)
+		expect(read(root .. "/desktop/command.txt")):toContain "from-local"
+	end)
+
 	it("keeps the whole request in the record of each job", function()
 		local root = start "record"
 		expect(run(root, "desktop", {}).ok):toBe(true)
 		local record = read(root .. "/desktop/receipt.json")
-		local digest = process.run {
-			"python",
-			"-c",
-			"import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest(), end='')",
-			root .. "/desktop/made.txt",
-		}
-		expect(string.find(record, '"made.txt": "' .. digest.stdout .. '"', 1, true) ~= nil):toBe(true)
+		local digest = sha256(read(root .. "/desktop/made.txt"))
+		expect(string.find(record, '"made.txt": "' .. digest .. '"', 1, true) ~= nil):toBe(true)
 		for _, wanted in { '"prompt": "a crate"', '"seed": 7', '"image": "picture-model"', '"service": "desktop"' } do
 			expect(string.find(record, wanted, 1, true) ~= nil):toBe(true)
 		end
@@ -170,11 +183,13 @@ describe("compute", function()
 
 	it("drives ComfyUI for pictures and sounds, one model at a time", function()
 		local root = start "comfy"
+		local free = "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1], end='')"
+		local port = process.run({ "python", "-c", free }).stdout
 		fs.writeStringToFile(root .. "/in/tune.ogg", "tune")
 		local function job(kind: string, models: json.Value, items: { json.Value })
 			fs.writeStringToFile(root .. "/in/request.json", json.serialize { models = models, items = items })
 			return process.run({ "python", "-B", `compute/jobs/{kind}.py`, root .. "/in", root .. "/out" }, {
-				env = { COMFY_HOME = FIXTURES, COMFY_PYTHON = "python", COMFY_PORT = "8231" },
+				env = { COMFY_HOME = FIXTURES, COMFY_PYTHON = "python", COMFY_PORT = port },
 			})
 		end
 		local function made(kind: string, models: json.Value, items: { json.Value }, suffix: string)

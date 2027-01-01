@@ -3,9 +3,11 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 from unittest.mock import MagicMock
 
 Image = MagicMock()
+time.sleep = lambda _: None
 enable_output = contextlib.nullcontext
 RATES = {"gpu_hour_cost_small": 1.0, "cpu_hour_cost": 0.1, "mem_gib_hour_cost": 0.01}
 
@@ -67,7 +69,10 @@ class App:
 
                 subprocess.run = swapped
                 try:
-                    return function(given, files)
+                    answer = function(given, files)
+                    if stray := os.environ.get("FAKE_STRAY"):
+                        answer["files"][stray] = b"stray"
+                    return answer
                 finally:
                     subprocess.run = original
 

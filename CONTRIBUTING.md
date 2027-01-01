@@ -12,6 +12,8 @@ lute setup
 lute pkg install --vendor
 ```
 
+Some checks start Python 3.10 or later as `python`. They need no packages.
+
 Verify is pinned in `pkg.luau` and `pkg.lock.luau`. Its alias in `.config.luau` and its lint-rule path in `lint.config.luau` name the same revision.
 
 ## Rules

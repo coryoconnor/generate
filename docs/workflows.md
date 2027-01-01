@@ -92,6 +92,8 @@ Work that is open keeps the steps it began with. `adopt` gives it the steps that
 
 Generate never decides. It waits, and your own workflow shows the versions and brings back the answer. The name given with a decision is a record, not a lock.
 
+A `preview` step takes its angles from `turns` in the step. Without them it makes one, or four with `"studio": true`. Angles in `jobs` or `content` do not count here.
+
 ## Keeping originals
 
 A kept file has a name that a person can read and the start of its SHA-256, such as `prop/crate/shape-1-65b0cd492310.glb`, so it is never written over. The record has the whole digest. Every copy is read back and checked. When the work is done, its history goes beside the files. In a host of your own, read large files in one piece with `fs.readIntoBuffer`, as `compute/make.luau` does, because `fs.readFileToString` takes minutes on a synced drive. The store opens only the paths it builds. It never lists them, and removes one only through `tidy --originals`. If a working file is lost, the next step that needs it fetches the kept one. When one copy is damaged, another is used.

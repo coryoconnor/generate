@@ -28,7 +28,14 @@ export type Host = {
 	digest: (bytes: string) -> string,
 	decode: Glb.Decode,
 }
-export type Config = { command: { string }, settings: string, scratch: string, host: Host, reuse: boolean? }
+export type Config = {
+	command: { string },
+	settings: string,
+	scratch: string,
+	host: Host,
+	reuse: boolean?,
+	private: string?,
+}
 export type Input = { file: string, bytes: string, artifactId: string? }
 export type Output = {
 	file: string,
@@ -81,7 +88,18 @@ type Receipt = {
 	made: { [string]: string },
 }
 
-local KINDS = Validation.words "paint shape finish reshape preview film solid script sound python"
+local KINDS: { Kind } = {
+	"paint",
+	"shape",
+	"finish",
+	"reshape",
+	"preview",
+	"film",
+	"solid",
+	"script",
+	"sound",
+	"python",
+}
 local GLB = "model/gltf-binary"
 local MEDIA_TYPES: { [string]: string } = {
 	png = "image/png",
@@ -121,7 +139,7 @@ local function itemOf(items: { Item }, file: string): Item?
 end
 
 local function validate(job: Job): string?
-	if not KINDS[job.kind] then return `{job.kind} is not a kind of job` end
+	if not table.find(KINDS, job.kind) then return `{job.kind} is not a kind of job` end
 	if job.content and not string.find(job.content, "^%w[%w_-]*$") then
 		return "`content` is a name of letters, digits, _ or -"
 	end
@@ -160,8 +178,10 @@ local function prepare(config: Config, job: Job): Prepared
 	end
 	local settings = ""
 	if config.reuse then
-		local private = string.gsub(config.settings, "[^/\\]+$", "local.json")
-		local found, more = pcall(host.read, private)
+		local found, more = false, ""
+		if config.private then
+			found, more = pcall(host.read, config.private)
+		end
 		settings = host.digest(host.read(config.settings) .. if found then more else "")
 	end
 	local key = Generate.fingerprint {
@@ -420,4 +440,6 @@ end
 
 local function run(config: Config, job: Job): Result return runAll(config, { job })[1] end
 
-return table.freeze { validate = validate, ready = ready, run = run, runAll = runAll }
+table.freeze(KINDS)
+
+return table.freeze { KINDS = KINDS, validate = validate, ready = ready, run = run, runAll = runAll }

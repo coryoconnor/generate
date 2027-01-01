@@ -109,7 +109,7 @@ Roblox takes at most 20,000 triangles in one mesh. It makes simpler versions of 
 | Connector | Runs a job | Settings |
 | --- | --- | --- |
 | `desktop` | On this computer | `python`, `blender`, `turn`, `turn_folder`, `environment` |
-| `modal` | On computers rented from Modal | `volume`, `ledger` |
+| `modal` | On computers rented from Modal | `volume`, `ledger`, `idle_seconds` billed after a job (5) |
 | `hand` | By a person, for a tool that programs may not use | `inbox` |
 
 A connector is one file, `compute/connect_<name>.py`, with `run(work, pairs)`, and optional `missing(work)`, which lists what has to be installed or set first. `run.py <kind> --ready` prints that list and runs nothing. One for another rental service gives `cloud.run` a way to ask its prices and what it has billed this month, and a way to open it and send one command with its files. The cap, the ledger, parallel jobs and records are shared. A connector of your own can sit in any folder on `PYTHONPATH`.

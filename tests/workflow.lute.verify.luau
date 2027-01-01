@@ -67,8 +67,7 @@ local function expectFailed(progress: Workflow.Progress, step: string, reason: s
 	assert(string.find(progress.reason, reason, 1, true), progress.reason)
 end
 
-local RUN: { host: string, environment: { [string]: string }, role: string? } =
-	{ host = "test", environment = { computer = "test" } }
+local RUN: { host: string, environment: { [string]: string } } = { host = "test", environment = { computer = "test" } }
 
 describe("workflow", function()
 	it("goes straight through when nothing asks for a review", function()
@@ -137,6 +136,16 @@ describe("workflow", function()
 		assert(string.find(at.files["made/paint-7.txt"], "a dark crate", 1, true), "the new words were not used")
 		local picked = Workflow.advance(at.config, approve(at, work, "paint", 2))
 		expectWaiting(picked, "look", "director")
+	end)
+
+	it("offers no version that was made from an earlier choice", function()
+		local at = studio()
+		local work = Workflow.advance(at.config, start(DIRECTED)).work
+		work = Workflow.advance(at.config, approve(at, work, "paint", 1)).work
+		work = Workflow.advance(at.config, approve(at, work, "paint", 3)).work
+		local old: Workflow.Decision = { step = "look", action = "approve", number = 1, actor = "director" }
+		expect(Workflow.decide(at.config, work, old)):toBe(nil)
+		expect(#Workflow.views(work)[4].candidates):toBe(1)
 	end)
 
 	it("lets an approval lapse when what it judged is made anew", function()

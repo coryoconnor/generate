@@ -4,8 +4,6 @@ local Compute = require "../compute"
 local Types = require "./types"
 local Validation = require "../core/validation"
 
-local KINDS: { Compute.Kind } =
-	{ "paint", "shape", "finish", "reshape", "preview", "film", "solid", "script", "sound", "python" }
 local FILES: { [string]: { string } } = {
 	paint = { "{name}.png" },
 	shape = { "{name}_full.glb" },
@@ -42,19 +40,26 @@ local function fill(template: string, values: { [string]: string }): string
 	return (string.gsub(template, "{(%w+)}", function(name: string): string return values[name] or `\{{name}}` end))
 end
 
-local function filesOf(kind: string, call: Types.Call): { string }
-	if #call.step.files > 0 then return call.step.files end
-	if kind ~= "preview" then return FILES[kind] or {} end
+local function turnsOf(call: Types.Call): { unknown }
 	local turns = call.ask.turns
-	local result: { string } = {}
 	if type(turns) == "table" then
+		local result: { unknown } = {}
 		for _, turn in turns do
-			table.insert(result, `\{name}_{tostring(turn)}.png`)
+			table.insert(result, turn)
 		end
 		return result
 	end
-	if call.ask.studio == true then return { "{name}_0.png", "{name}_45.png", "{name}_90.png", "{name}_180.png" } end
-	return { "{name}_35.png" }
+	return if call.ask.studio == true then { 0, 45, 90, 180 } else { 35 }
+end
+
+local function filesOf(kind: string, call: Types.Call): { string }
+	if #call.step.files > 0 then return call.step.files end
+	if kind ~= "preview" then return FILES[kind] or {} end
+	local result: { string } = {}
+	for index, turn in turnsOf(call) do
+		result[index] = `\{name}_{tostring(turn)}.png`
+	end
+	return result
 end
 
 local function itemOf(kind: string, call: Types.Call, name: string, seed: number, first: Types.Input?): Compute.Item
@@ -64,6 +69,7 @@ local function itemOf(kind: string, call: Types.Call, name: string, seed: number
 		local prompt = if type(call.ask.prompt) == "string" then call.ask.prompt else "{words}"
 		item.prompt = fill(prompt, { words = call.words })
 	end
+	if kind == "preview" and #call.step.files == 0 then item.turns = turnsOf(call) end
 	if SEEDED[kind] then item.seed = seed end
 	if kind == "finish" and item.metres == nil then item.metres = call.metres end
 	local field = READS[kind]
@@ -162,7 +168,7 @@ local function makers(config: Compute.Config): { [string]: Types.Maker }
 	local reusing = table.clone(config)
 	reusing.reuse = true
 	local result: { [string]: Types.Maker } = {}
-	for _, kind in KINDS do
+	for _, kind in Compute.KINDS do
 		result[kind] = {
 			run = runner(reusing, kind),
 			fields = FIELDS[kind],
