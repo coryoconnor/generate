@@ -1,0 +1,129 @@
+--!strict
+
+local fs = require "@std/fs"
+local json = require "@std/json"
+local process = require "@std/process"
+local Compute = require "../src/compute"
+local OrderedJson = require "../src/core/ordered-json"
+local Store = require "../src/store"
+local Test = require "./harness"
+local Workflow = require "../src/workflow"
+local host = require "./fixtures/compute/host"
+local sha256 = require "./fixtures/sha256"
+
+local describe, it, expect = Test.describe, Test.it, Test.expect
+local FIXTURES = "tests/fixtures/compute"
+local FAIL = "build/make-spec/refuse-to-run"
+local HOUSE = "tests/fixtures/mesh/house.glb"
+
+describe("store", function()
+	it("keeps one file in every place, never over another, and reads round a damaged copy", function()
+		local one: { [string]: string }, two: { [string]: string } = {}, {}
+		local function place(files: { [string]: string }): Store.Place
+			return {
+				put = function(name: string, bytes: string) files[name] = bytes end,
+				get = function(name: string): string? return files[name] end,
+			}
+		end
+		local store: Store.Store = { digest = sha256, places = { one = place(one), two = place(two) } }
+		local kept = Store.keep(store, "bytes", "prop/crate/shape-1", "glb", { "one", "two" })
+		assert(kept.ok, "it was not kept")
+		one[kept.name] = "damaged"
+		local fetched = Store.fetch(store, kept.name, kept.digest, { "one", "two" })
+		assert(fetched.ok and fetched.place == "two" and fetched.bytes == "bytes", "the good copy was not used")
+		local over = Store.keep(store, "bytes", "prop/crate/shape-1", "glb", { "one" })
+		assert(not over.ok and string.find(over.reason, "other bytes", 1, true), "a damaged copy was accepted")
+		expect(one[kept.name]):toBe "damaged"
+		expect(Store.keep(store, "bytes", "prop/crate/shape-1", "glb", { "three" }).ok):toBe(false)
+		expect(Store.keep(store, "bytes", "prop/crate/shape-1", "glb", {}).ok):toBe(false)
+		expect(Store.fetch(store, "../settings.json", kept.digest, { "one" }).ok):toBe(false)
+	end)
+
+	it("keeps and fetches through the program for a rented place", function()
+		local root = "build/store-spec"
+		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
+		local real = host { PYTHONPATH = FIXTURES, PYTHONDONTWRITEBYTECODE = "1", FAKE_VOLUMES = root }
+		real.write(
+			root .. "/settings.json",
+			json.serialize { store = { modal = { volume = "masters" } }, services = {} }
+		)
+		local place = Store.program {
+			command = { "python", "compute/keep.py" },
+			settings = root .. "/settings.json",
+			place = "modal",
+			scratch = root .. "/scratch",
+			run = real.run,
+			read = real.read,
+			write = real.write,
+		}
+		local store: Store.Store = { digest = sha256, places = { modal = place } }
+		local kept = Store.keep(store, "a master", "prop/crate/shape-1", "glb", { "modal" })
+		assert(kept.ok, if kept.ok then "" else kept.reason)
+		expect(fs.readFileToString(`{root}/masters/{kept.name}`)):toBe "a master"
+		expect(Store.keep(store, "a master", "prop/crate/shape-1", "glb", { "modal" }).ok):toBe(true)
+		local fetched = Store.fetch(store, kept.name, kept.digest, { "modal" })
+		assert(fetched.ok and fetched.bytes == "a master", "it did not come back")
+	end)
+end)
+
+describe("the make command", function()
+	it("carries a prop through its pauses with the compute jobs", function()
+		local root = "build/make-spec"
+		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
+		local real = host {}
+		local ask = { copies = HOUSE, width = 512, height = 512 }
+		local function step(id: string, more: { [string]: unknown }): { [string]: unknown }
+			more.id, more.uses, more.files = id, id, { "{name}.glb" }
+			return more
+		end
+		local settings = {
+			cap = { dollars_a_month = 0 },
+			services = {
+				desktop = {
+					python = { paint = "python", shape = "python" },
+					turn = { "python", FIXTURES .. "/worker.py" },
+				},
+			},
+			jobs = { paint = { service = "desktop", ask = ask }, shape = { service = "desktop", ask = ask } },
+			store = { shelf = { connector = "folder", folder = root .. "/shelf" } },
+			workflows = {
+				prop = {
+					steps = { step("paint", { tries = 2, review = "director" }), step("shape", { keep = { "shelf" } }) },
+				},
+			},
+		}
+		real.write(root .. "/settings.json", OrderedJson.value(settings))
+		local function make(...: string): Compute.Ran
+			local arguments = { "lute", "run", "compute/make.luau", "--made", root .. "/made", ... }
+			local ran = process.run(arguments)
+			return { ok = ran.ok, stdout = ran.stdout, stderr = ran.stderr }
+		end
+		local function expectSays(ran: Compute.Ran, ok: boolean, words: string)
+			assert(ran.ok == ok and string.find(ran.stdout, words, 1, true), ran.stdout .. ran.stderr)
+		end
+		expectSays(
+			make("new", "prop", "crate", "a wooden crate", "seed=7", "--settings", root .. "/settings.json"),
+			true,
+			"paint waits for director"
+		)
+		expectSays(make("new", "prop", "crate", "another"), false, "already there")
+		expectSays(make("approve", "crate", "paint", "2", "--by", "helper"), false, "waits for director")
+		expectSays(make("approve", "crate", "paint", "2"), false, "--by NAME")
+		expectSays(make("show", "crate"), true, "paint: review")
+		expectSays(make("approve", "crate", "paint", "2", "--by", "director"), true, "done")
+		local saved = json.deserialize(fs.readFileToString(root .. "/made/crate/work.json"))
+		local before = assert(Workflow.decode(saved))
+		local lost = { schemaVersion = 1, workflow = before.workflow, order = before.order, events = {} }
+		table.move(before.events, 1, 3, 1, lost.events)
+		real.write(root .. "/made/crate/work.json", Workflow.encode(lost))
+		fs.remove(root .. "/made/crate/shape-1.glb")
+		real.write(FAIL, "stop")
+		expectSays(make("run", "crate"), true, "done")
+		fs.remove(FAIL)
+		expectSays(make("show", "crate"), true, "*1  build/make-spec/made/crate/shape-1.glb")
+		expect(#fs.listDirectory(root .. "/shelf/prop/crate")):toBe(3)
+		expect(fs.exists(root .. "/made/crate/busy")):toBe(false)
+	end)
+end)
+
+return nil

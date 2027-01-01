@@ -8,6 +8,8 @@ Each document uses these terms with one meaning.
 | --- | --- |
 | brief | The declaration of one asset: intent, constraints, review, provenance and delivery. |
 | plan | The ordered stages that a brief needs. A plan runs nothing. |
+| workflow | The steps that a consumer's settings choose for one kind of asset, with the stops for review. Running it gives the stages of a plan. |
+| maker | The function that does one step of a workflow. |
 | stage | One step of a plan. It has an operation, its dependencies and an optional mutation with a rollback. |
 | candidate | An artifact that a stage produced. It is not accepted until review binds a decision to its exact bytes. |
 | receipt | The record of one execution: stages, artifacts, review, recovery and status. |

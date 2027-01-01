@@ -9,6 +9,7 @@ Choose the route from the brief `kind` and the declared adapter. Open only its A
 | Native Model in a published place | [Cloud Studio GenerationService](../../../../docs/native-codegen.md#cloud-studio-native-generation) | Staged Model for NativeAssets save |
 | Mesh from a recipe | [`Blender.run`](../../../../docs/api.md#blender) with the consumer's host | Binary glTF, a reading, an artifact and a derivation |
 | `image` or textured mesh from local models, or a change to a mesh | [`Compute.run`](../../../../docs/api.md#compute) with the consumer's host and [settings](../../../../docs/compute.md) | Bytes, an artifact and a derivation for each output |
+| Several steps, or a choice among versions | [`Workflow.advance`](../../../../docs/workflows.md) with the consumer's settings. A wait for a named reviewer is a `HOLD`. Never decide under that name. | Files, history and a receipt |
 | Mesh, material, texture, animation or avatar made by Studio | [`Studio.call`, `Studio.readback` and `Studio.accept`](../../../../docs/api.md#studio) | An instance artifact and a derivation |
 | `audio`, `voice`, `music` or `sound-effect` supplied as a file | [`Audio.measure`](../../../../docs/api.md#audio), then delivery as `wav`, `mp3` or `ogg` | A measured artifact. Generate makes no audio. |
 | Runtime geometry without an upload | [`Mesh.glb.geometry` and `Mesh.data.emit`](../../../../docs/api.md#mesh) | A Luau data module |

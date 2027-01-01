@@ -1,0 +1,291 @@
+--!strict
+
+local crypto = require "@lute/crypto"
+local fs = require "@std/fs"
+local json = require "@std/json"
+local process = require "@std/process"
+local luteProcess = require "@lute/process"
+local Compute = require "../src/compute"
+local Store = require "../src/store"
+local Validation = require "../src/core/validation"
+local Workflow = require "../src/workflow"
+
+local USAGE = [[usage: lute run compute/make.luau <command> [options]
+
+  new <workflow> <id> "<words>" [name=value]...   start, and go on to the first pause
+  run <id>                                        go on to the next pause
+  show <id>                                       say where it stands
+  approve <id> <step> <number> --by NAME          accept one, and go on
+  again <id> <step> --by NAME                     make more of the same
+  change <id> <step> name=value... --by NAME      change something, and make it again
+  drop <id> <step> <number> --by NAME             set one aside
+  stop <id> --by NAME                             stop here; any other decision goes on
+  adopt <id>                                      take the steps that the settings have now
+
+  name=value is seed=7, metres=1.2, or a number of one step such as finish.faces=5000
+  --settings FILE   the settings (compute/quick.json); later commands remember it
+  --made FOLDER     where the work goes (made)
+  --python PROGRAM  the Python that runs the jobs (python)
+  --note TEXT       why]]
+
+local words: { string }, options: { [string]: string } = {}, {}
+local script = string.gsub(luteProcess.args[1] or "compute/make.luau", "\\", "/")
+local HERE = string.match(script, "^(.*)/[^/]*$") or "."
+local KNOWN = Validation.words "settings made python note by"
+local function parse()
+	local index = 2
+	while index <= #luteProcess.args do
+		local word = luteProcess.args[index]
+		local option = string.match(word, "^%-%-(%w+)$")
+		if option then
+			local value = luteProcess.args[index + 1]
+			if not KNOWN[option] or value == nil then error(USAGE, 0) end
+			options[option] = value
+			index += 1
+		else
+			table.insert(words, word)
+		end
+		index += 1
+	end
+end
+
+local function write(path: string, bytes: string)
+	local folder = string.match(path, "^(.*)/")
+	if folder and not fs.exists(folder) then fs.createDirectory(folder, { makeParents = true }) end
+	fs.writeStringToFile(path, bytes)
+end
+
+local function move(from: string, to: string) fs.move(from, to) end
+
+local function read(path: string): string return fs.readFileToString(path) end
+
+local function digest(bytes: string): string
+	local hash = crypto.digest(crypto.hash.sha256, bytes)
+	local pieces: { string } = {}
+	for index = 0, buffer.len(hash) - 1 do
+		table.insert(pieces, string.format("%02x", buffer.readu8(hash, index)))
+	end
+	return table.concat(pieces)
+end
+
+local function run(arguments: { string }): Compute.Ran
+	local ran = process.run(arguments)
+	return { ok = ran.ok, stdout = ran.stdout, stderr = ran.stderr }
+end
+
+local function decoded(path: string): { [string]: unknown }
+	if not fs.exists(path) then error(`{path} does not exist`, 0) end
+	local valid, value = pcall(json.deserialize, read(path))
+	local fields = if valid then Validation.object(value) else nil
+	if fields == nil then error(`{path} is not a JSON object`, 0) end
+	return fields
+end
+
+local settingsPath, root, python = HERE .. "/quick.json", "made", "python"
+
+local function home(path: string): string
+	local rest = string.match(path, "^~(.*)$")
+	return if rest then string.gsub(tostring(process.homedir()), "\\", "/") .. rest else path
+end
+
+local function storeOf(settings: { [string]: unknown }, folder: string): Store.Store
+	local places: { [string]: Store.Place } = {}
+	for name, value in Validation.object(settings.store) or {} do
+		local place = Validation.object(value)
+		if place == nil then error(`the place {name} has no settings`, 0) end
+		if place.connector == "folder" then
+			local where = place.folder
+			if type(where) ~= "string" then error(`the place {name} names no folder`, 0) end
+			places[name] = Store.folder(home(where), { exists = fs.exists, read = read, write = write, move = move })
+		else
+			places[name] = Store.program {
+				command = { python, HERE .. "/keep.py" },
+				settings = settingsPath,
+				place = name,
+				scratch = folder .. "/scratch",
+				run = run,
+				read = read,
+				write = write,
+			}
+		end
+	end
+	return { digest = digest, places = places }
+end
+
+local function configFor(folder: string): Workflow.Config
+	local host: Compute.Host = { run = run, write = write, read = read, digest = digest, decode = json.deserialize }
+	return {
+		folder = folder,
+		makers = Workflow.compute {
+			command = { python, HERE .. "/run.py" },
+			settings = settingsPath,
+			scratch = folder .. "/scratch",
+			host = host,
+		},
+		store = storeOf(decoded(settingsPath), folder),
+		read = read,
+		write = write,
+		digest = digest,
+		now = function(): number return os.time() * 1e6 end,
+		tell = function(step: string, text: string) print(`{step}: {text}`) end,
+		save = function(work: Workflow.Work)
+			write(folder .. "/work.json.new", Workflow.encode(work))
+			fs.move(folder .. "/work.json.new", folder .. "/work.json")
+		end,
+	}
+end
+
+local function values(from: number): { [string]: unknown }
+	local result: { [string]: unknown } = {}
+	for index = from, #words do
+		local name, value = string.match(words[index], "^([%w_.-]+)=(.*)$")
+		if name == nil or value == nil then error(`{words[index]} is not name=value`, 0) end
+		local valid, parsed = pcall(json.deserialize, value)
+		local last = string.match(name, "([%w_]+)$")
+		result[name] = if valid and last ~= "words" and last ~= "prompt" then parsed else value
+	end
+	return result
+end
+
+local function report(work: Workflow.Work)
+	local cost = 0
+	for _, event in work.events do
+		if event.type == "made" then
+			cost += event.costMicros
+		end
+	end
+	print(`{work.order.id} ({work.workflow.name}): {work.order.words}, ${string.format("%.2f", cost / 1e6)} so far`)
+	for _, view in Workflow.views(work) do
+		print(`  {view.step.id}: {view.status}`)
+		for _, made in view.candidates do
+			local mark = if view.chosen and view.chosen.number == made.number then "*" else " "
+			for _, file in made.files do
+				print(`   {mark}{made.number}  {file.artifact.locator or file.artifact.id}`)
+			end
+		end
+	end
+end
+
+local function goOn(folder: string, work: Workflow.Work)
+	local progress = Workflow.advance(configFor(folder), work)
+	report(progress.work)
+	if progress.state == "failed" then error(`{progress.step} failed: {progress.reason}`, 0) end
+	if progress.state == "waiting" then
+		print(`waiting: {progress.reason}`)
+	else
+		print(progress.state)
+	end
+end
+
+local function workflowNamed(name: string): Workflow.Workflow
+	local workflows = Validation.object(decoded(settingsPath).workflows) or {}
+	if workflows[name] == nil then error(`{settingsPath} has no workflow {name}`, 0) end
+	local workflow, invalid = Workflow.read(name, workflows[name])
+	if workflow == nil then error(invalid, 0) end
+	return workflow
+end
+
+local function begin(folder: string): Workflow.Work
+	local name, id, text = words[2], words[3], words[4]
+	if text == nil then error(USAGE, 0) end
+	if fs.exists(folder .. "/work.json") then error(`{id} is already there; use run, show, again or change`, 0) end
+	local workflow = workflowNamed(name)
+	local ask: { [string]: Workflow.Fields } = {}
+	local seed: number?, metres: number? = nil, nil
+	for field, value in values(5) do
+		local step, number = string.match(field, "^([%w_-]+)%.([%w_]+)$")
+		if step and number then
+			ask[step] = ask[step] or {}
+			ask[step][number] = value
+		elseif field == "seed" and type(value) == "number" then
+			seed = value
+		elseif field == "metres" and type(value) == "number" then
+			metres = value
+		else
+			error(`{field} is not seed, metres or <step>.<name>`, 0)
+		end
+	end
+	local work, refused = Workflow.open(workflow, { id = id, words = text, seed = seed, metres = metres, ask = ask })
+	if work == nil then error(refused, 0) end
+	configFor(folder).save(work)
+	return work
+end
+
+local function decided(folder: string, work: Workflow.Work): Workflow.Work
+	local action = words[1]
+	local by = options.by
+	if by == nil then error("say who decides with --by NAME", 0) end
+	local draft: Workflow.Decision = { step = words[3] or "", action = "stop", actor = by, note = options.note }
+	if action == "stop" then
+		draft.step = work.workflow.steps[1].id
+	elseif action == "approve" or action == "drop" then
+		draft.action = if action == "approve" then "approve" else "drop"
+		draft.number = tonumber(words[4] or "")
+	elseif action == "again" then
+		draft.action = "again"
+	elseif action == "change" then
+		draft.action = "change"
+		local ask: Workflow.Fields = {}
+		for field, value in values(4) do
+			local step, own = string.match(field, "^([%w_-]+)%.([%w_]+)$")
+			if step and step ~= draft.step then error(`{field} is not a setting of {draft.step}`, 0) end
+			ask[own or field] = value
+		end
+		draft.ask = ask
+	else
+		error(USAGE, 0)
+	end
+	local result, refused = Workflow.decide(configFor(folder), work, draft)
+	if result == nil then error(refused, 0) end
+	return result
+end
+
+local function main()
+	parse()
+	settingsPath, root, python = options.settings or settingsPath, options.made or root, options.python or python
+	local command = words[1]
+	local id = words[if command == "new" then 3 else 2]
+	if command == nil or id == nil or string.find(id, "^%w[%w_-]*$") == nil then error(USAGE, 0) end
+	local folder = `{root}/{id}`
+	local remembered = folder .. "/settings.txt"
+	if options.settings == nil and command ~= "new" and fs.exists(remembered) then settingsPath = read(remembered) end
+	local lock = folder .. "/busy"
+	if command ~= "show" then
+		if not fs.exists(folder) then
+			if command ~= "new" then error(`there is no {id} in {root}`, 0) end
+			fs.createDirectory(folder, { makeParents = true })
+		end
+		local free, held = pcall(fs.open, lock, "x")
+		if not free then error(`{id} is being worked on; if nothing is running, delete {lock}`, 0) end
+		fs.close(held)
+	end
+	local done, problem = pcall(function()
+		local work: Workflow.Work
+		if command == "new" then
+			work = begin(folder)
+		else
+			local stored, invalid = Workflow.decode(decoded(folder .. "/work.json"))
+			if stored == nil then error(invalid, 0) end
+			work = stored
+		end
+		if command == "show" then return report(work) end
+		write(remembered, settingsPath)
+		if command == "adopt" then
+			local adopted, unfit = Workflow.adopt(work, workflowNamed(work.workflow.name))
+			if adopted == nil then error(unfit, 0) end
+			work = adopted
+			configFor(folder).save(work)
+		elseif command ~= "new" and command ~= "run" then
+			work = decided(folder, work)
+		end
+		goOn(folder, work)
+	end)
+	if command ~= "show" then fs.remove(lock) end
+	if not done then error(problem, 0) end
+end
+
+local ran, problem = pcall(main)
+if not ran then
+	print(problem)
+	process.exit(1)
+end

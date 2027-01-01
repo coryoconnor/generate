@@ -1,0 +1,31 @@
+# Workflow and store API reference
+
+The [guide](workflows.md) explains how the steps, reviews and places work together.
+
+## Workflow
+
+`require "@generate/src/workflow"` runs the steps of a [workflow](workflows.md), stops for reviews and makes again only what changed. It calls injected makers and knows no tool.
+
+- `Workflow.read(name, value)` checks a workflow from decoded settings and returns it, or `nil, reason`.
+- `Workflow.open(workflow, order)` starts a `Work` from `{ id, words, seed?, metres?, ask?, rights?, briefFingerprint? }`, or returns `nil, reason`.
+- `Workflow.advance(config, work)` runs makers until the work is `done`, `stopped`, `waiting` (with `step`, `who` and `reason`) or `failed`. It calls `config.save` after every event. Go on from the `work` it returns. `who` is `maker` when a maker waits for a person.
+- `Workflow.adopt(work, workflow)` gives open work other steps and keeps its history.
+- `Workflow.decide(config, work, decision)` records `approve`, `again`, `change`, `drop` or `stop`, saves, and returns the new work or `nil, reason`. An approval first checks the files that it covers. A decision says `actor`, and can say `context` (`shared` unless given), `blind`, `certainty` and `note`.
+- `Workflow.views(work)` lists each step with its `status` (`blocked`, `make`, `review`, `stuck` or `done`), `candidates`, `chosen` and current `ask`.
+- `Workflow.encode(work)` and `Workflow.decode(value)` write and check the saved record. A changed history is refused.
+- `Workflow.receipt(work, brief, run)` builds a `Generate.Receipt` from finished work, and raises unless the work was opened with that brief. The first file of the last step that judges nothing takes the semantic ID of the brief.
+- `Workflow.compute(config)` returns a maker for every [compute job](compute.md), from a `Compute.Config`.
+
+A `Maker` has `run(call)` and optional `fields`, the setting names it knows. `run` returns one list of files for each of `call.options`, already written to their locators, and can name unusable ones in `problems`. `Workflow.advance` checks each file against its digest. `config.tell` hears about progress.
+
+Public types ([src/workflow/init.luau](../src/workflow/init.luau)): `Workflow.Action`, `Workflow.Call`, `Workflow.Config`, `Workflow.Decision`, `Workflow.Event`, `Workflow.Fields`, `Workflow.File`, `Workflow.Input`, `Workflow.Made`, `Workflow.Maker`, `Workflow.Option`, `Workflow.Order`, `Workflow.Progress`, `Workflow.Reply`, `Workflow.Status`, `Workflow.Step`, `Workflow.View`, `Workflow.Work`, `Workflow.Workflow`.
+
+## Store
+
+`require "@generate/src/store"` keeps files in named places, each under a label and the start of its SHA-256.
+
+- `Store.keep(store, bytes, label, extension, places)` writes the file to every place that lacks it, reads each copy back, and returns `{ ok, name, digest }` or `{ ok = false, place, reason }`. It never writes over a file.
+- `Store.fetch(store, name, digest, places)` returns the first copy whose bytes match the digest.
+- `Store.folder(root, host)` is a place on this computer. `Store.program(config)` is a place that `compute/keep.py` reaches, such as a Modal volume.
+
+Public types ([src/store/init.luau](../src/store/init.luau)): `Store.Fetched`, `Store.Folder`, `Store.Kept`, `Store.Place`, `Store.Program`, `Store.Store`.

@@ -18,7 +18,7 @@ export type Host = {
 	digest: (bytes: string) -> string,
 	decode: Glb.Decode,
 }
-export type Config = { command: { string }, settings: string, scratch: string, host: Host }
+export type Config = { command: { string }, settings: string, scratch: string, host: Host, reuse: boolean? }
 export type Input = { file: string, bytes: string, artifactId: string? }
 export type Output = {
 	file: string,
@@ -27,6 +27,7 @@ export type Output = {
 	semanticId: string?,
 	mediaType: string?,
 	budget: Budget.Budget?,
+	optional: boolean?,
 }
 export type Job = {
 	kind: Kind,
@@ -46,7 +47,15 @@ export type Made = {
 }
 export type Stage = "request" | "wait" | "run" | "reply" | "measure" | "budget" | "record"
 export type Result =
-	{ ok: true, made: { Made }, undeclared: { string }, service: string, seconds: number, costMicros: number }
+	{
+		ok: true,
+		made: { Made },
+		undeclared: { string },
+		unusable: { [string]: string },
+		service: string,
+		seconds: number,
+		costMicros: number,
+	}
 	| { ok: false, stage: Stage, reason: string }
 type Prepared = { job: Job, folder: string, read: { [string]: string } }
 type Receipt = {
@@ -93,7 +102,9 @@ end
 local function itemOf(items: { Item }, file: string): Item?
 	if #items == 1 then return items[1] end
 	for _, item in items do
-		if type(item.name) == "string" and item.name == string.match(file, "^(.*)%.%w+$") then return item end
+		if type(item.name) ~= "string" then continue end
+		local rest = if string.sub(file, 1, #item.name) == item.name then string.sub(file, #item.name + 1) else ""
+		if string.find(rest, "^%.%w+$") or string.find(rest, "^_.*%.%w+$") then return item end
 	end
 	return nil
 end
@@ -136,7 +147,14 @@ local function prepare(config: Config, job: Job): Prepared
 	for index, output in job.outputs do
 		ids[index] = output.artifactId
 	end
+	local settings = ""
+	if config.reuse then
+		local private = string.gsub(config.settings, "[^/\\]*$", "local.json")
+		local found, more = pcall(host.read, private)
+		settings = host.digest(host.read(config.settings) .. if found then more else "")
+	end
 	local key = Generate.fingerprint {
+		settings = settings,
 		kind = job.kind,
 		content = job.content or "",
 		items = job.items,
@@ -225,7 +243,7 @@ local function collect(config: Config, prepared: Prepared): Result
 		models = receipt.models,
 		read = prepared.read,
 	}
-	local made: { Made } = {}
+	local made: { Made }, unusable: { [string]: string } = {}, {}
 	for _, output in job.outputs do
 		local item: Item = itemOf(receipt.items, output.file) or {}
 		local seed = item.seed
@@ -241,8 +259,18 @@ local function collect(config: Config, prepared: Prepared): Result
 		local metadata: { [string]: string } = {}
 		if media == GLB then
 			local measured = Glb.read(bytes, host.decode)
+			if not measured.ok and output.optional then
+				unusable[output.file] = measured.reason
+				receipt.made[output.file] = nil
+				continue
+			end
 			if not measured.ok then return failure("measure", `{output.file}: {measured.reason}`) end
 			local over = if output.budget then Budget.exceeded(measured.reading, output.budget) else nil
+			if over and output.optional then
+				unusable[output.file] = over
+				receipt.made[output.file] = nil
+				continue
+			end
 			if over then return failure("budget", `{output.file}: {over}`) end
 			reading = measured.reading
 			metadata = Budget.metadata(measured.reading)
@@ -285,8 +313,8 @@ local function collect(config: Config, prepared: Prepared): Result
 		)
 		receipt.made[output.file] = nil
 	end
-	for index, output in job.outputs do
-		host.write(output.locator, made[index].bytes)
+	for _, done in made do
+		host.write(done.artifact.locator or "", done.bytes)
 	end
 	local undeclared: { string } = {}
 	for file in receipt.made do
@@ -297,6 +325,7 @@ local function collect(config: Config, prepared: Prepared): Result
 		ok = true,
 		made = made,
 		undeclared = undeclared,
+		unusable = unusable,
 		service = receipt.service,
 		seconds = receipt.seconds,
 		costMicros = receipt.costMicros,
@@ -333,19 +362,27 @@ local function runAll(config: Config, jobs: { Job }): { Result }
 		table.insert(arguments, "--content")
 		table.insert(arguments, content)
 	end
-	local prepared: { Prepared } = {}
+	local waiting: { [number]: Prepared } = {}
 	for index, job in jobs do
 		local ready = prepare(config, job)
+		if config.reuse then
+			local before = collect(config, ready)
+			if before.ok or before.stage == "measure" or before.stage == "budget" then
+				results[index] = before
+				continue
+			end
+		end
 		for _, input in job.inputs or {} do
 			host.write(`{ready.folder}/in/{input.file}`, input.bytes)
 		end
 		host.write(ready.folder .. "/in/request.json", Json.value { items = job.items })
 		host.write(ready.folder .. "/out/receipt.json", "")
 		table.insert(arguments, `{ready.folder}/in={ready.folder}/out`)
-		prepared[index] = ready
+		waiting[index] = ready
 	end
+	if next(waiting) == nil then return results end
 	local ran = host.run(arguments)
-	for index, ready in prepared do
+	for index, ready in waiting do
 		local result = collect(config, ready)
 		if not ran.ok and not result.ok and result.stage == "reply" then
 			local said = string.gsub(if ran.stderr ~= "" then ran.stderr else ran.stdout, "%s+$", "")

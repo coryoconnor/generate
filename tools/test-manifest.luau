@@ -25,6 +25,7 @@ return table.freeze {
 	"tests/image-png.lute.verify.luau",
 	"tests/image-provider.lute.verify.luau",
 	"tests/image-transforms.lute.verify.luau",
+	"tests/make.lute.verify.luau",
 	"tests/mesh.lute.verify.luau",
 	"tests/needs.verify.luau",
 	"tests/ordered-json.verify.luau",
@@ -39,4 +40,5 @@ return table.freeze {
 	"tests/roblox-destination.verify.luau",
 	"tests/semantic-id.lute.verify.luau",
 	"tests/studio.verify.luau",
+	"tests/workflow.lute.verify.luau",
 }

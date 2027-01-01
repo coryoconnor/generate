@@ -5,6 +5,7 @@ Generate follows [semantic versioning](https://semver.org). While the version is
 ## Unreleased
 
 - Added `compute/`: [paint, shape, finish, reshape, preview, solid, script, sound and Python jobs](docs/compute.md) with a monthly spending cap. The settings choose a tool, a service and the numbers for each kind of content. Connectors run a job on this computer, on Modal, or by hand for Midjourney. `shape` can keep a film-quality master to cut game models from. Added `src/compute`: [`Compute.run` and `Compute.runAll`](docs/api.md#compute) start those jobs, check every byte read and made, enforce budgets and return artifacts and derivations. Added `tools/take-upstream.luau`, which merges a newer Generate into a fork on its own branch and runs the gate there. The rented `shape` image builds CuMesh with a fix for hole filling that could pull a model into spikes. Existing callers need no changes.
+- Added `src/workflow`: [steps, reviews and partial remakes](docs/workflows.md) over injected makers, with receipts for finished work. Added `src/store`, which keeps originals under their digests in a folder or on Modal. Added `compute/make.luau`, one command that makes an asset straight through on this computer or stops for a director. Existing callers need no changes.
 
 ## 0.23.2
 

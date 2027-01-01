@@ -10,6 +10,8 @@ Generate owns asset generation end to end for Luau: briefs, generation, measurem
 | Meshes | Binary glTF measurement, geometry decoding and runtime mesh data | [`@generate/src/mesh`](docs/api.md#mesh) |
 | Blender | Headless mesh generation from a recipe with recorded provenance | [`@generate/src/blender`](docs/api.md#blender) |
 | Compute | Pictures and textured meshes from local models, on this computer or a rented one, with recorded provenance | [`@generate/src/compute`](docs/api.md#compute) |
+| Workflow | Steps from words to an asset, straight through or with reviews, remaking only what changed | [`@generate/src/workflow`](docs/workflow-api.md#workflow) |
+| Store | Originals kept under their digests in any number of places | [`@generate/src/store`](docs/workflow-api.md#store) |
 | Studio | Roblox Studio generation calls, readback and acceptance with recorded provenance | [`@generate/src/studio`](docs/api.md#studio) |
 | Roblox | Reviewed file/native delivery with a crash-safe journal, destinations, readback, journaled permission grants, project inputs, asset closure checks, auditing and binary model reading | [`@generate/src/roblox`](docs/api.md#roblox) |
 
@@ -75,6 +77,7 @@ explains how to connect tools.
 | --- | --- |
 | Run the first fixture | [Quickstart](docs/quickstart.md) |
 | Find public calls, returns and failures | [API reference](docs/api.md) |
+| Make an asset in one command, or with reviews | [Workflows](docs/workflows.md) |
 | Connect tools and Roblox operations | [Adapters](docs/adapters.md) |
 | Create an Open Cloud key and map its headers | [Credentials](docs/credentials.md) |
 | Decide which rights facts a brief requires | [Rights policy](docs/rights.md) |

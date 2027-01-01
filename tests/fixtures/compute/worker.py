@@ -4,7 +4,7 @@ import sys
 
 source, target = map(pathlib.Path, sys.argv[-2:])
 request = json.loads((source / "request.json").read_text(encoding="utf-8"))
-if request.get("fail") or any(item.get("fail") for item in request["items"]):
+if pathlib.Path("build/make-spec/refuse-to-run").exists() or request.get("fail") or any(item.get("fail") for item in request["items"]):
     raise SystemExit("the job failed")
 target.mkdir(parents=True, exist_ok=True)
 (target / "made.txt").write_text(json.dumps([request["items"], request["models"]], sort_keys=True), encoding="utf-8")

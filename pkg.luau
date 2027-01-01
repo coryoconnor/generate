@@ -25,6 +25,8 @@ return {
 				Mesh = "src/mesh",
 				Blender = "src/blender",
 				Compute = "src/compute",
+				Workflow = "src/workflow",
+				Store = "src/store",
 				Studio = "src/studio",
 				Roblox = "src/roblox",
 			},

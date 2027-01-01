@@ -9,7 +9,7 @@ local Policy = require "./checks-policy"
 
 local function comments(): { string }
 	return Checks.comments {
-		roots = { "bench", "examples", "src", "tests", "tools" },
+		roots = { "bench", "compute", "examples", "src", "tests", "tools" },
 		files = { "pkg.luau", "pkg.lock.luau", ".config.luau", "lint.config.luau" },
 		configFiles = { ".styluaignore", "rokit.toml", "stylua.toml" },
 		allowed = { "^%-%-![A-Za-z]+", "^%-%-# selene" },
@@ -39,6 +39,8 @@ local pythonReasons: { [string]: { string } } = {
 		"compute/jobs/shape.py",
 		"compute/jobs/solid.py",
 		"compute/jobs/sound.py",
+		"compute/keep.py",
+		"compute/keep_modal.py",
 		"compute/rented.py",
 		"compute/run.py",
 		"compute/tools.py",
@@ -108,7 +110,7 @@ end
 
 local load: (string) -> unknown = require
 local packages: { { prefix: string, entry: string, load: () -> unknown } } = {}
-for _, prefix in { "Generate", "Roblox", "Image", "Audio", "Mesh", "Blender", "Compute", "Studio" } do
+for _, prefix in { "Generate", "Roblox", "Image", "Audio", "Mesh", "Blender", "Compute", "Workflow", "Store", "Studio" } do
 	local folder = "src/" .. if prefix == "Generate" then "core" else string.lower(prefix)
 	table.insert(packages, {
 		prefix = prefix,
@@ -117,7 +119,7 @@ for _, prefix in { "Generate", "Roblox", "Image", "Audio", "Mesh", "Blender", "C
 	})
 end
 
-local API = { "docs/api.md", "docs/roblox-api.md" }
+local API = { "docs/api.md", "docs/roblox-api.md", "docs/workflow-api.md" }
 local function publicSurface(): { string }
 	local findings = table.clone(Checks.publicSurface {
 		docs = API,
@@ -126,7 +128,10 @@ local function publicSurface(): { string }
 		codeReferences = true,
 		includeTypes = true,
 	})
-	local docs = fs.readFileToString(API[1]) .. "\n" .. fs.readFileToString(API[2])
+	local docs = ""
+	for _, path in API do
+		docs ..= fs.readFileToString(path) .. "\n"
+	end
 	for _, package in packages do
 		for name in string.gmatch(fs.readFileToString(package.entry), "export%s+type%s+([%w_]+)") do
 			local qualified = package.prefix .. "." .. name

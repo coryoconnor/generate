@@ -1,6 +1,6 @@
 # Compute jobs
 
-Call these jobs through [`Compute.run`](api.md#compute), which checks each result and returns its artifact and derivation. The [example](../examples/compute-job.luau) has a host for Lute.
+A [workflow](workflows.md) runs these jobs one after another. Call one alone through [`Compute.run`](api.md#compute), which checks each result and returns its artifact and derivation. The [example](../examples/compute-job.luau) has a host for Lute.
 
 `compute/run.py` is the runner that it starts. Three things about a job are separate, so changing one leaves the others alone:
 
@@ -89,7 +89,7 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
 
 ### Keep a master, then cut it down
 
-`shape` makes the master: the most detailed model you will have. A film renders it as it is, and `finish` cuts every game version from it, so nothing is lost twice. Keep the master and its derivation where large files go, and give `finish` its `artifactId` so that each game version leads back to it. This content keeps one for film:
+`shape` makes the master: the most detailed model you will have. A film renders it as it is, and `finish` cuts every game version from it, so nothing is lost twice. Keep the master in a [store](workflows.md#keeping-originals), and give `finish` its `artifactId` so that each game version leads back to it. This content keeps one for film:
 
 ```json
 "prop": {
