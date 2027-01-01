@@ -99,7 +99,7 @@ describe("the make command", function()
 		local real = host {}
 		local ask = { copies = HOUSE, width = 512, height = 512 }
 		local function step(id: string, more: { [string]: unknown }): { [string]: unknown }
-			more.id, more.uses, more.files = id, id, { "{name}.glb" }
+			more.id, more.uses, more.files = id, more.uses or id, { "{name}.glb" }
 			return more
 		end
 		local settings = {
@@ -108,13 +108,37 @@ describe("the make command", function()
 				desktop = {
 					python = { paint = "python", shape = "python" },
 					turn = { "python", FIXTURES .. "/worker.py" },
+					environment = {
+						COMFY_HOME = FIXTURES,
+						COMFY_PYTHON = "python",
+						COMFY_ARGUMENTS = "--base-directory elsewhere",
+						TRELLIS_HOME = FIXTURES,
+						TRELLIS_WEIGHTS = "weights",
+					},
 				},
 			},
-			jobs = { paint = { service = "desktop", ask = ask }, shape = { service = "desktop", ask = ask } },
+			jobs = {
+				paint = {
+					service = "desktop",
+					ask = ask,
+					models = { image = "a", text = "b", pixels = "c", family = "d" },
+				},
+				shape = { service = "desktop", ask = ask },
+			},
 			store = { shelf = { connector = "folder" } },
 			workflows = {
 				prop = {
 					steps = { step("paint", { tries = 2, review = "director" }), step("shape", { keep = { "shelf" } }) },
+				},
+				approved = { steps = { step("shape", { from = {}, uses = "paint", review = "director" }) } },
+			},
+			briefs = {
+				approved = {
+					kind = "rigid-mesh",
+					rubric = "crate",
+					criteria = "It is a crate.",
+					views = { "shape" },
+					target = "roblox",
 				},
 			},
 		}
@@ -134,6 +158,32 @@ describe("the make command", function()
 			true,
 			"paint waits for director"
 		)
+		expectSays(
+			make("new", "approved", "box", "a box", "--settings", root .. "/settings.json"),
+			true,
+			"judge it by: It is a crate."
+		)
+		expectSays(make("approve", "box", "shape", "1", "--by", "director"), false, "--independent")
+		expectSays(
+			make("approve", "box", "shape", "1", "--independent", "--by", "director"),
+			true,
+			"approved for delivery"
+		)
+		local manifest = fs.readFileToString(root .. "/made/box/manifest.json")
+		assert(string.find(manifest, '"semanticId": "box"', 1, true), manifest)
+		expectSays(make("drop", "box", "shape", "1", "--by", "director"), false, "set aside")
+		expect(fs.exists(root .. "/made/box/manifest.json")):toBe(false)
+		expect(fs.exists(root .. "/made/box/receipt.json")):toBe(false)
+		expectSays(
+			make("approve", "box", "shape", "1", "--independent", "--by", "director"),
+			true,
+			"approved for delivery"
+		)
+		settings.workflows.approved.steps[2] = step("more", { uses = "paint" })
+		real.write(root .. "/settings.json", OrderedJson.value(settings))
+		expectSays(make("adopt", "box"), false, "needs a review of more")
+		expectSays(make("show", "box"), true, "shape: done")
+		expectSays(make("stop", "box", "--by", "director"), true, "stopped")
 		expectSays(make("new", "prop", "crate", "another"), false, "already there")
 		expectSays(make("approve", "crate", "paint", "2", "--by", "helper"), false, "waits for director")
 		expectSays(make("approve", "crate", "paint", "2"), false, "--by NAME")

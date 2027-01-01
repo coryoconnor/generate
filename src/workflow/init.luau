@@ -1,5 +1,6 @@
 --!strict
 
+local Brief = require "./workflow/brief"
 local ComputeMakers = require "./workflow/compute"
 local Generate = require "./core"
 local Json = require "./core/ordered-json"
@@ -8,9 +9,11 @@ local Record = require "./workflow/record"
 local Secret = require "./core/secret"
 local State = require "./workflow/state"
 local Store = require "./store"
+local Tools = require "./workflow/tools"
 local Types = require "./workflow/types"
 
 export type Action = Types.Action
+export type Briefed = Types.Briefed
 export type Call = Types.Call
 export type Config = Types.Config
 export type Decision = Types.Decision
@@ -32,6 +35,18 @@ export type Workflow = Types.Workflow
 
 local function read(name: string, value: unknown): (Types.Workflow?, string)
 	local valid, result = pcall(Read.workflow, name, value)
+	if valid then return result, "" end
+	return nil, tostring(result)
+end
+
+local function brief(
+	workflow: Types.Workflow,
+	value: unknown,
+	id: string,
+	words: string,
+	digest: (bytes: string) -> string
+): (Types.Briefed?, string)
+	local valid, result = pcall(Brief.read, workflow, value, id, words, digest)
 	if valid then return result, "" end
 	return nil, tostring(result)
 end
@@ -109,6 +124,20 @@ local function unready(config: Types.Config, work: Types.Work): (string, string?
 				problem = `the settings name no place {place}`
 			end
 		end
+		if problem then return step.id, problem end
+	end
+	return "", nil
+end
+
+local function lacking(config: Types.Config, work: Types.Work): (string, string?)
+	local asked: { [string]: boolean } = {}
+	for _, view in State.views(work) do
+		local step = view.step
+		local maker = config.makers[step.uses]
+		local unmade = view.status == "make" or (view.status == "blocked" and #view.candidates == 0)
+		if asked[step.uses] or not unmade or maker.ready == nil then continue end
+		asked[step.uses] = true
+		local problem = maker.ready(work.workflow.content)
 		if problem then return step.id, problem end
 	end
 	return "", nil
@@ -267,7 +296,8 @@ local function call(config: Types.Config, work: Types.Work, view: Types.View): T
 	end
 	local options: { Types.Option } = {}
 	local first = if type(view.ask.seed) == "number" then view.ask.seed else work.order.seed or 1
-	for index = 1, view.missing do
+	local count = if config.makers[step.uses].single then math.min(1, view.missing) else view.missing
+	for index = 1, count do
 		options[index] = { number = number + index, seed = first + view.tried + index - 1 }
 	end
 	local inputs: { Types.Input } = {}
@@ -326,6 +356,7 @@ local function advance(config: Types.Config, given: Types.Work): Types.Progress
 	end
 	local wrong, why = unready(config, work)
 	if why then return failed(wrong, why) end
+	local looked = false
 	local function make(view: Types.View): Types.Progress?
 		local step = view.step
 		local ready, asked = pcall(call, config, work, view)
@@ -381,6 +412,11 @@ local function advance(config: Types.Config, given: Types.Work): Types.Progress
 		end
 		if kept then continue end
 		local toMake, toReview, stuck = byStatus.make, byStatus.review, byStatus.stuck
+		if toMake and not looked then
+			looked = true
+			local step, lacks = lacking(config, work)
+			if lacks then return failed(step, lacks) end
+		end
 		if toMake then
 			local ended = make(toMake)
 			if ended then return ended end
@@ -409,6 +445,10 @@ return table.freeze {
 	views = State.views,
 	encode = encode,
 	decode = decode,
+	brief = brief,
 	receipt = Record.receipt,
 	compute = ComputeMakers.makers,
+	recipe = Tools.recipe,
+	picture = Tools.picture,
+	resize = Tools.resize,
 }

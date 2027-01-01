@@ -124,7 +124,7 @@ Public types ([src/audio/init.luau](../src/audio/init.luau)): `Audio.Config`, `A
 
 `require "@generate/src/mesh"` reads glTF 2.0 binary (`.glb`) exports and emits runtime Luau geometry modules.
 
-- `Mesh.glb.read(bytes, decode)` parses a `.glb` triangle-list mesh into `primitives`, `materials`, `triangles`, `vertices`, and `bounds`.
+- `Mesh.glb.read(bytes, decode)` parses a `.glb` triangle-list mesh into `primitives`, `materials`, `triangles`, `vertices`, and `bounds`, with each part where its node puts it. A turned part is measured by its turned box.
 - `Mesh.glb.geometry(bytes, decode)` decodes primitive `positions`, `indices`, `material`, and `color` from the binary chunk.
 - `Mesh.data.emit(primitives)` emits a deterministic `--!strict` Luau module (4-decimal rounding) for runtime mesh construction without asset upload.
 
@@ -144,7 +144,7 @@ Public types ([src/blender/init.luau](../src/blender/init.luau)): `Blender.Budge
 
 `require "@generate/src/compute"` runs the [compute jobs](compute.md) through an injected `Host`, on this computer, a rented one or by hand.
 
-- `Compute.validate(job)` returns the first problem with a job or `nil`.
+- `Compute.validate(job)` returns the first problem with a job or `nil`. `Compute.ready(config, kind, content)` returns what the tool of a job lacks, or `nil`, and runs no job.
 - `Compute.run(config, job)` writes `job.items` and `job.inputs` to `config.scratch`, runs `config.command` with `config.settings`, and checks that the job read and made exactly the recorded bytes. It measures each GLB, enforces `output.budget`, writes each output to its `locator`, and returns `{ ok, made, undeclared, unusable, service, seconds, costMicros }` or `{ ok = false, stage, reason }`. Each of `made` has `bytes`, `artifact`, `derivation` and, for a GLB, `reading`. `undeclared` names files the job made that no output claims. An output with `optional` that is unreadable or over its budget goes into `unusable` with the reason, and the others stay.
 - An input with an `artifactId` becomes a parent of every output. `costMicros` covers the whole job; a derivation carries it only when the job has one output. An output named after an item, such as `<name>.flac`, records the seed and model of that item.
 - `job.content` names what the result is for. The [settings](compute.md#settings) choose its tool, service, numbers and levels, and the derivation records `content` and `tool` in `environment`. The stage `wait` means that a person has to make something first; run the same job again when it is there.

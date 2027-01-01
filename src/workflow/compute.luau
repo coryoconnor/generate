@@ -5,13 +5,14 @@ local Types = require "./types"
 local Validation = require "../core/validation"
 
 local KINDS: { Compute.Kind } =
-	{ "paint", "shape", "finish", "reshape", "preview", "solid", "script", "sound", "python" }
+	{ "paint", "shape", "finish", "reshape", "preview", "film", "solid", "script", "sound", "python" }
 local FILES: { [string]: { string } } = {
 	paint = { "{name}.png" },
 	shape = { "{name}_full.glb" },
 	finish = { "{name}.glb" },
 	reshape = { "{name}.glb" },
 	solid = { "{name}.obj" },
+	film = { "{name}.mp4" },
 	sound = { "{name}.flac" },
 }
 local READS: { [string]: string } = {
@@ -19,6 +20,7 @@ local READS: { [string]: string } = {
 	finish = "full",
 	reshape = "model",
 	preview = "model",
+	film = "model",
 	solid = "model",
 	sound = "audio",
 }
@@ -28,6 +30,7 @@ local FIELDS: { [string]: { [string]: boolean } } = {
 	finish = Validation.words "metres faces measure pixels metal reach",
 	reshape = Validation.words "steps",
 	preview = Validation.words "turns pixels studio raw",
+	film = Validation.words "seconds rate width height start degrees raw",
 	solid = Validation.words "voxel close thin",
 	sound = Validation.words "prompt seed model seconds steps vary",
 }
@@ -160,7 +163,11 @@ local function makers(config: Compute.Config): { [string]: Types.Maker }
 	reusing.reuse = true
 	local result: { [string]: Types.Maker } = {}
 	for _, kind in KINDS do
-		result[kind] = { run = runner(reusing, kind), fields = FIELDS[kind] }
+		result[kind] = {
+			run = runner(reusing, kind),
+			fields = FIELDS[kind],
+			ready = function(content: string?): string? return Compute.ready(config, kind, content) end,
+		}
 	end
 	return result
 end

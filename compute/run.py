@@ -36,19 +36,27 @@ def main():
     parser.add_argument("kind", choices=KINDS)
     parser.add_argument("--settings", required=True)
     parser.add_argument("--content")
-    parser.add_argument("folders", nargs="+", metavar="IN=OUT")
-    given = parser.parse_args()
+    parser.add_argument("--ready", action="store_true", help="say what is missing, and run nothing")
+    parser.add_argument("folders", nargs="*", metavar="IN=OUT")
+    given = parser.parse_intermixed_args()
     settings = settings_from(given.settings)
     work = chosen(settings, given.kind, given.content)
     pairs = [tuple(map(folder, pair.split("=", 1))) for pair in given.folders]
     if any(len(pair) != 2 for pair in pairs):
+        parser.error("give each job as IN=OUT")
+    if not pairs and not given.ready:
         parser.error("give each job as IN=OUT")
     for source, _ in pairs:
         request_for(given.kind, work.job, source)
     connector = work.place.get("connector", work.service)
     if not re.fullmatch(r"[a-z_]+", connector) or not importlib.util.find_spec(f"connect_{connector}"):
         raise SystemExit(f"{connector}: no such connector")
-    importlib.import_module(f"connect_{connector}").run(work, pairs)
+    module = importlib.import_module(f"connect_{connector}")
+    if given.ready:
+        if lacks := module.missing(work) if hasattr(module, "missing") else []:
+            raise SystemExit(f"{given.kind} cannot run on {work.service}: {'; '.join(lacks)}")
+        return
+    module.run(work, pairs)
 
 
 if __name__ == "__main__":

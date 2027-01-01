@@ -18,6 +18,7 @@ The caller names a kind of job and its content. The settings file chooses the to
 | `finish` | A game-size GLB with baked color, roughness, metalness and normal pictures | `blender` (4.5) |
 | `reshape` | A GLB scaled, bent, cut, collapsed or recolored, with its texture kept | `blender` |
 | `preview` | Eevee pictures of a GLB or FBX, and its size and triangles | `blender` |
+| `film` | An MP4 of a GLB or FBX on a ground, with the camera moving around it | `blender` |
 | `script` | Whatever your own Blender script writes | `blender` |
 | `python` | Whatever your own Python script writes | `python`, with NumPy, SciPy, Pillow and OpenCV |
 | `sound` | A FLAC from a prompt, or a variation of an audio file | `stable-audio` (ComfyUI and Stable Audio 3) |
@@ -37,13 +38,14 @@ Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names.
 - `finish`: `full`, `metres`, then `faces` or `low`. Optional `measure` (`height`, else the longest side), `pixels` (1024), `metal` (true) and `reach` (0.03).
 - `reshape`: `model` and `steps`, each with `do`: `scale` (`width`, `height`), `collapse` (`amount`, `start`, `spread`), `bend` (`at`, `degrees`), `cut` (`keep`, `radius`), `recolor` (`pale`, `to`, `grey`, `edge`) or `tint` (`by`, three factors). They run in order.
 - `preview`: `model`, optional `turns` in degrees from its front (`[35]`) and `pixels` (768). `studio` adds a ground and a camera lens, and turns through `[0, 45, 90, 180]`. Set `raw` for a model that `finish` has not placed, whose front is the other way.
+- `film`: `model`, optional `seconds` (6, at most 120), `rate` (30), `width` and `height` (1920 by 1080, at most 4096), `start` (35) and `degrees` (360, or 0 for a still camera) of the camera, and `raw` as for `preview`. An animated model plays, and the picture is wide enough for all of its movement. It has no sound. It films a model and does not invent a scene; a tool that does needs a [maker of your own](workflows.md#from-luau).
 - `solid`: `model`, optional `voxel` (0.0025), `close` (1) and `thin` (5): voxels to close, and half the thinnest part to keep.
 - `script` and `python`: `script`, optional `arguments` and `folders` to create first. `{root}` in an argument becomes the job folder.
 - `sound`: `prompt`, `seed`, `model` (`long` or `short`) and `seconds`, optional `steps` (8). Give `audio` and `vary`, above 0 and at most 1, in place of `seconds` to remake that much of a file. The FLAC is not trimmed or leveled. Items that share a model load it once.
 
 `script` and `python` keep private work private: put your script and the files it reads in `IN`, laid out as in your repository. It runs on a copy, and only the files it writes come back. Nothing about it belongs in this repository. A `script` reads its arguments after `--`, as Blender passes them; a `python` script reads them from `sys.argv[1:]`. Put each font and other file it opens in `IN`, because a rented computer has none of yours.
 
-`finish`, `reshape` and `preview` write `<name>.json` with the triangles and the low corner, high corner and size in metres, so two services can be compared.
+`finish`, `reshape`, `preview` and `film` write `<name>.json` with the triangles and the low corner, high corner and size in metres, so two services can be compared.
 
 Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can see from outside before it reduces the mesh, so hidden inner walls do not break through. A wall seen through an opening stays, and can still break through when `faces` is low: a vented lantern broke at 3,000 and held at 8,000. Look at a `preview` before you accept a model. It refuses when the mesh cannot reach `faces`. Use `low` only for a mesh reduced elsewhere.
 
@@ -110,7 +112,7 @@ Roblox takes at most 20,000 triangles in one mesh. It makes simpler versions of 
 | `modal` | On computers rented from Modal | `volume`, `ledger` |
 | `hand` | By a person, for a tool that programs may not use | `inbox` |
 
-A connector is one file, `compute/connect_<name>.py`, with `run(work, pairs)`. One for another rental service gives `cloud.run` a way to ask its prices and what it has billed this month, and a way to open it and send one command with its files. The cap, the ledger, parallel jobs and records are shared. A connector of your own can sit in any folder on `PYTHONPATH`.
+A connector is one file, `compute/connect_<name>.py`, with `run(work, pairs)`, and optional `missing(work)`, which lists what has to be installed or set first. `run.py <kind> --ready` prints that list and runs nothing. One for another rental service gives `cloud.run` a way to ask its prices and what it has billed this month, and a way to open it and send one command with its files. The cap, the ledger, parallel jobs and records are shared. A connector of your own can sit in any folder on `PYTHONPATH`.
 
 `hand` exists for Midjourney, whose rules forbid automation. The first run writes a text file for each item in `inbox`, with the prompt to paste, and copies of its reference pictures. The result has the stage `wait`. Make the picture, save it under the PNG name in that text file, and run the same job again to take it in. A changed prompt or reference asks for a new picture.
 

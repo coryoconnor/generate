@@ -37,6 +37,11 @@ def ask(work, source, item, inbox):
     return wanted, sheet.name
 
 
+def missing(work):
+    return [*([] if work.tool in ASKS else [f"{work.tool} is not used by hand"]),
+            *([] if work.place.get("inbox") else ["the service has no `inbox`"])]
+
+
 def run(work, pairs):
     if work.tool not in ASKS:
         raise SystemExit(f"{work.tool} is not used by hand; give it a service that runs it")

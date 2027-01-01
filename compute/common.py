@@ -5,7 +5,7 @@ import re
 import time
 
 FILES = {"paint": "references", "shape": "image", "finish": "full", "reshape": "model", "preview": "model",
-         "solid": "model", "script": "script", "sound": "audio", "python": "script"}
+         "film": "model", "solid": "model", "script": "script", "sound": "audio", "python": "script"}
 
 
 def unheard(item, models):
@@ -25,6 +25,18 @@ def unshaped(item):
     return None if item.get("pixels", 2048) in (1024, 2048, 4096) else "`pixels` is 1024, 2048 or 4096"
 
 
+def unfilmed(item):
+    if not 0 < item.get("seconds", 6) <= 120:
+        return "`seconds` is above 0 and at most 120"
+    sides = [item.get("width", 1920), item.get("height", 1080)]
+    if not all(isinstance(side, int) and 64 <= side <= 4096 and side % 2 == 0 for side in sides):
+        return f"{sides[0]}x{sides[1]}: each side is even, from 64 to 4096"
+    if not all(isinstance(item.get(name, 0), (int, float)) for name in ("start", "degrees")):
+        return "`start` and `degrees` are numbers"
+    rate = item.get("rate", 30)
+    return None if isinstance(rate, int) and rate in (24, 25, 30, 50, 60) else "`rate` is 24, 25, 30, 50 or 60"
+
+
 def wrong(kind, item, source, models):
     named = item.get(FILES[kind], [])
     for name in [*(named if isinstance(named, list) else [named]), *filter(None, [item.get("low")])]:
@@ -36,6 +48,8 @@ def wrong(kind, item, source, models):
             return f"give `{FILES[kind]}`"
         if kind == "shape":
             return unshaped(item)
+        if kind == "film":
+            return unfilmed(item)
         if kind == "finish" and not (item.get("metres", 0) > 0 and (item.get("faces") or item.get("low"))):
             return "give `metres`, and `faces` or `low`"
         return "give `steps`" if kind == "reshape" and not item.get("steps") else None

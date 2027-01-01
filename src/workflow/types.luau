@@ -26,6 +26,11 @@ export type Order = {
 	rights: GenerateTypes.RightsFactsDraft?,
 	briefFingerprint: string?,
 }
+export type Briefed = {
+	brief: Generate.Brief,
+	criteria: string,
+	rights: GenerateTypes.RightsFactsDraft?,
+}
 export type File = { artifact: Generate.Artifact, derivation: Generate.Derivation }
 export type Made = {
 	type: "made",
@@ -104,7 +109,12 @@ export type Call = {
 export type Reply =
 	{ ok: true, made: { { File } }, problems: { [number]: string }?, seconds: number, costMicros: number }
 	| { ok: false, waiting: boolean, reason: string }
-export type Maker = { run: (call: Call) -> Reply, fields: { [string]: boolean }? }
+export type Maker = {
+	run: (call: Call) -> Reply,
+	fields: { [string]: boolean }?,
+	ready: ((content: string?) -> string?)?,
+	single: boolean?,
+}
 export type Config = {
 	folder: string,
 	makers: { [string]: Maker },

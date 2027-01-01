@@ -49,7 +49,7 @@ local function plain(value: unknown, label: string): unknown
 	if type(value) ~= "table" then return value end
 	local result: { [unknown]: unknown } = {}
 	for key, item in value do
-		result[key] = plain(item, label)
+		if type(key) == "string" or type(key) == "number" then result[key] = plain(item, label) end
 	end
 	return result
 end
@@ -305,4 +305,15 @@ local function work(value: unknown): Types.Work
 	return found
 end
 
-return { workflow = workflow, order = order, work = work, event = event, ask = ask }
+return {
+	workflow = workflow,
+	order = order,
+	work = work,
+	event = event,
+	ask = ask,
+	object = object,
+	text = text,
+	maybe = maybe,
+	list = list,
+	rights = rights,
+}

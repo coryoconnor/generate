@@ -19,6 +19,8 @@
     },
     "shape": { "service": "desktop" },
     "finish": { "service": "desktop", "ask": { "metres": 1, "faces": 8000 } },
+    "preview": { "service": "desktop" },
+    "film": { "service": "desktop" },
     "sound": {
       "service": "desktop",
       "models": {
@@ -36,6 +38,13 @@
         { "id": "paint", "uses": "paint", "ask": { "prompt": "{words}, one whole object, plain light background" } },
         { "id": "shape", "uses": "shape" },
         { "id": "finish", "uses": "finish" }
+      ]
+    },
+    "film": {
+      "steps": [
+        { "id": "paint", "uses": "paint", "ask": { "prompt": "{words}, one whole object, plain light background" } },
+        { "id": "shape", "uses": "shape" },
+        { "id": "film", "uses": "film", "ask": { "raw": true } }
       ]
     },
     "sound": { "steps": [{ "id": "sound", "uses": "sound" }] }

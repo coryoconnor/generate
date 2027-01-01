@@ -1,11 +1,12 @@
 import dataclasses
 
-KINDS = ("paint", "shape", "finish", "reshape", "preview", "solid", "script", "sound", "python")
+KINDS = ("paint", "shape", "finish", "reshape", "preview", "film", "solid", "script", "sound", "python")
 TOOLS = {
     "flux": {"paint": "paint.py"},
     "midjourney": {"paint": None},
     "trellis": {"shape": "shape.py"},
-    "blender": {"finish": "finish.py", "reshape": "reshape.py", "preview": "preview.py", "script": "script.py"},
+    "blender": {"finish": "finish.py", "reshape": "reshape.py", "preview": "preview.py", "film": "film.py",
+                "script": "script.py"},
     "scikit-image": {"solid": "solid.py"},
     "stable-audio": {"sound": "sound.py"},
     "python": {"python": "script.py"},

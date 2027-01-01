@@ -6,6 +6,9 @@ local json = require "@std/json"
 local process = require "@std/process"
 local luteProcess = require "@lute/process"
 local Compute = require "../src/compute"
+local Generate = require "../src/core"
+local Image = require "../src/image"
+local Json = require "../src/core/ordered-json"
 local Store = require "../src/store"
 local Validation = require "../src/core/validation"
 local Workflow = require "../src/workflow"
@@ -26,18 +29,23 @@ local USAGE = [[usage: lute run compute/make.luau <command> [options]
   --settings FILE   the settings (compute/quick.json); later commands remember it
   --made FOLDER     where the work goes (made)
   --python PROGRAM  the Python that runs the jobs (python)
-  --note TEXT       why]]
+  --note TEXT       why
+  --independent     the one who decides did not make it
+  --blind           they decided without knowing who or what made it]]
 
 local words: { string }, options: { [string]: string } = {}, {}
 local script = string.gsub(luteProcess.args[1] or "compute/make.luau", "\\", "/")
 local HERE = string.match(script, "^(.*)/[^/]*$") or "."
 local KNOWN = Validation.words "settings made python note by"
+local FLAGS = Validation.words "independent blind"
 local function parse()
 	local index = 2
 	while index <= #luteProcess.args do
 		local word = luteProcess.args[index]
 		local option = string.match(word, "^%-%-(%w+)$")
-		if option then
+		if option and FLAGS[option] then
+			options[option] = "yes"
+		elseif option then
 			local value = luteProcess.args[index + 1]
 			if not KNOWN[option] or value == nil then error(USAGE, 0) end
 			options[option] = value
@@ -100,22 +108,28 @@ local function home(path: string): string
 	return if rest then string.gsub(tostring(process.homedir()), "\\", "/") .. rest else path
 end
 
-local function storeOf(settings: { [string]: unknown }, folder: string): Store.Store
-	local places: { [string]: Store.Place } = {}
+local function named(part: string): { [string]: { [string]: unknown } }
 	local merged: { [string]: { [string]: unknown } } = {}
 	local private = string.gsub(settingsPath, "[^/\\]+$", "local.json")
-	for _, store in { settings.store, if fs.exists(private) then decoded(private).store else nil } do
-		for name, value in Validation.object(store) or {} do
+	local own = if fs.exists(private) then decoded(private) else {}
+	for _, group in { decoded(settingsPath)[part], if part == "services" then own else own[part] } do
+		for name, value in Validation.object(group) or {} do
+			if part == "services" and name == "store" then continue end
 			local fields = Validation.object(value)
-			if fields == nil then error(`the place {name} has no settings`, 0) end
-			local place = merged[name] or {}
+			if fields == nil then error(`{name} has no settings`, 0) end
+			local one = merged[name] or {}
 			for field, item in fields do
-				place[field] = item
+				one[field] = item
 			end
-			merged[name] = place
+			merged[name] = one
 		end
 	end
-	for name, place in merged do
+	return merged
+end
+
+local function storeOf(folder: string): Store.Store
+	local places: { [string]: Store.Place } = {}
+	for name, place in named "store" do
 		if place.connector == "folder" then
 			local where = place.folder
 			if type(where) ~= "string" then error(`the place {name} names no folder`, 0) end
@@ -137,25 +151,59 @@ end
 
 local function configFor(folder: string): Workflow.Config
 	local host: Compute.Host = { run = run, write = write, read = read, digest = digest, decode = json.deserialize }
-	return {
+	local desktop: { [string]: unknown } = named("services").desktop or {}
+	local blender = if type(desktop.blender) == "string" then desktop.blender else "blender"
+	local makers = Workflow.compute {
+		command = { python, HERE .. "/run.py" },
+		settings = settingsPath,
+		scratch = folder .. "/scratch",
+		host = host,
+	}
+	local config: Workflow.Config = {
 		folder = folder,
-		makers = Workflow.compute {
-			command = { python, HERE .. "/run.py" },
-			settings = settingsPath,
-			scratch = folder .. "/scratch",
-			host = host,
-		},
-		store = storeOf(decoded(settingsPath), folder),
+		makers = makers,
+		store = storeOf(folder),
 		read = read,
 		write = write,
 		digest = digest,
 		now = function(): number return os.time() * 1e6 end,
 		tell = function(step: string, text: string) print(`{step}: {text}`) end,
 		save = function(work: Workflow.Work)
+			for _, name in { "/manifest.json", "/receipt.json" } do
+				if fs.exists(folder .. name) then fs.remove(folder .. name) end
+			end
 			write(folder .. "/work.json.new", Workflow.encode(work))
 			fs.move(folder .. "/work.json.new", folder .. "/work.json")
 		end,
 	}
+	makers.recipe = Workflow.recipe(config, { binary = blender, scratch = folder .. "/scratch", host = host })
+	makers.resize = Workflow.resize(config, { codec = Image.png, digest = digest })
+	return config
+end
+
+local function briefOf(folder: string, workflow: Workflow.Workflow): Workflow.Briefed?
+	local path = folder .. "/brief.json"
+	if not fs.exists(path) then return nil end
+	local saved = decoded(path)
+	local id, text = tostring(saved.id), tostring(saved.words)
+	local briefed, invalid = Workflow.brief(workflow, saved.brief, id, text, digest)
+	if briefed == nil then error(invalid, 0) end
+	return briefed
+end
+
+local function writeReceipt(folder: string, work: Workflow.Work)
+	local briefed = briefOf(folder, work.workflow)
+	if briefed == nil then return end
+	local receipt =
+		Workflow.receipt(work, briefed.brief, { host = "generate-make", environment = { settings = settingsPath } })
+	write(folder .. "/receipt.json", Json.value(receipt) .. "\n")
+	if receipt.status ~= "accepted" then error(`the receipt is {receipt.status}, so nothing can be delivered`, 0) end
+	local deliverable: { string } = {}
+	for _, artifact in receipt.artifacts do
+		if artifact.semanticId then table.insert(deliverable, artifact.id) end
+	end
+	write(folder .. "/manifest.json", Json.value(Generate.manifest(receipt, deliverable)) .. "\n")
+	print(`approved for delivery: {folder}/manifest.json`)
 end
 
 local function values(from: number): { [string]: unknown }
@@ -195,7 +243,10 @@ local function goOn(folder: string, work: Workflow.Work)
 	if progress.state == "failed" then error(`{progress.step} failed: {progress.reason}`, 0) end
 	if progress.state == "waiting" then
 		print(`waiting: {progress.reason}`)
+		local briefed = briefOf(folder, work.workflow)
+		if briefed and progress.who ~= "maker" then print(`judge it by: {briefed.criteria}`) end
 	else
+		if progress.state == "done" then writeReceipt(folder, progress.work) end
 		print(progress.state)
 	end
 end
@@ -228,7 +279,22 @@ local function begin(folder: string): Workflow.Work
 			error(`{field} is not seed, metres or <step>.<name>`, 0)
 		end
 	end
-	local work, refused = Workflow.open(workflow, { id = id, words = text, seed = seed, metres = metres, ask = ask })
+	local given = (Validation.object(decoded(settingsPath).briefs) or {})[name]
+	local briefed: Workflow.Briefed? = nil
+	if given == nil and fs.exists(folder .. "/brief.json") then fs.remove(folder .. "/brief.json") end
+	if given ~= nil then
+		write(folder .. "/brief.json", json.serialize { id = id, words = text, brief = given })
+		briefed = briefOf(folder, workflow)
+	end
+	local work, refused = Workflow.open(workflow, {
+		id = id,
+		words = text,
+		seed = seed,
+		metres = metres,
+		ask = ask,
+		rights = if briefed then briefed.rights else nil,
+		briefFingerprint = if briefed then Generate.briefFingerprint(briefed.brief) else nil,
+	})
 	if work == nil then error(refused, 0) end
 	configFor(folder).save(work)
 	return work
@@ -238,7 +304,25 @@ local function decided(folder: string, work: Workflow.Work): Workflow.Work
 	local action = words[1]
 	local by = options.by
 	if by == nil then error("say who decides with --by NAME", 0) end
-	local draft: Workflow.Decision = { step = words[3] or "", action = "stop", actor = by, note = options.note }
+	local briefed = if action == "approve" then briefOf(folder, work.workflow) else nil
+	local brief = if briefed then briefed.brief else nil
+	local independent, blind = options.independent ~= nil, options.blind ~= nil
+	if brief then
+		if brief.review.independence == "required" and not independent then
+			error("the brief wants a reviewer who did not make it; if that is so, add --independent", 0)
+		end
+		if brief.review.blindness == "required" and not blind then
+			error("the brief wants a review made without knowing who made it; if that is so, add --blind", 0)
+		end
+	end
+	local draft: Workflow.Decision = {
+		step = words[3] or "",
+		action = "stop",
+		actor = by,
+		note = options.note,
+		context = if independent then "independent" else "shared",
+		blind = blind,
+	}
 	if action == "stop" then
 		draft.step = work.workflow.steps[1].id
 	elseif action == "approve" or action == "drop" then
@@ -296,6 +380,7 @@ local function main()
 		if command == "adopt" then
 			local adopted, unfit = Workflow.adopt(work, workflowNamed(work.workflow.name))
 			if adopted == nil then error(unfit, 0) end
+			briefOf(folder, adopted.workflow)
 			work = adopted
 			configFor(folder).save(work)
 		elseif command ~= "new" and command ~= "run" then

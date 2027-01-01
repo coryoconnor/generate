@@ -1,8 +1,22 @@
 import contextlib
+import importlib.util
 import json
 import os
+import pathlib
 
 import cloud
+
+
+def missing(work):
+    keys = pathlib.Path(os.environ.get("MODAL_CONFIG_PATH", "~/.modal.toml")).expanduser()
+    lacks = [f"the service has no `{name}`" for name in ("volume", "ledger") if name not in work.place]
+    if "size" not in work.job:
+        lacks.append("the job has no `size`")
+    if not importlib.util.find_spec("modal"):
+        lacks.append("this Python has no `modal` package")
+    if not keys.is_file() and not os.environ.get("MODAL_TOKEN_ID"):
+        lacks.append("Modal is not signed in on this computer")
+    return lacks
 
 
 def run(work, pairs):

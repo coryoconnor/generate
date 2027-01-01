@@ -6,7 +6,7 @@ The [package index](../README.md#generate) maps each import to its [public contr
 - `src/audio` and `src/mesh` read bytes without a filesystem or process. Audio checks Ogg checksums and declared lengths. It neither generates audio nor decodes compressed samples.
 - `src/image` separates pixel codecs and deterministic processing from the injected provider.
 - `src/blender` owns the modelling script and validates recipes. An injected host runs Blender. `src/compute` checks a job and binds its results to records. An injected host starts the runner in `compute/`, which holds the Python workers and the service settings. `src/studio` supplies calls and readback scripts for an agent to run.
-- `src/workflow` is an optional layer above these. It runs injected makers in order, waits for decisions and derives what is current from an append-only history. It imports only core, the store and one adapter for `src/compute`. `src/store` keeps bytes in injected places. `compute/make.luau` supplies both with effects.
+- `src/workflow` is an optional layer above these. It runs injected makers in order, waits for decisions and derives what is current from an append-only history. Its engine imports only core and the store. Separate adapters turn `src/compute`, `src/blender` and `src/image` into makers. `src/store` keeps bytes in injected places. `compute/make.luau` supplies both with effects.
 - `src/roblox` handles engine destinations, project inputs, journals, delivery, readback, permissions and audits.
 
 Canonical `gen-fp2` fingerprints bind records; SHA-256 digests bind artifact bytes. Neither establishes truth, rights or authority.

@@ -40,5 +40,6 @@ return table.freeze {
 	"tests/roblox-destination.verify.luau",
 	"tests/semantic-id.lute.verify.luau",
 	"tests/studio.verify.luau",
+	"tests/workflow-tools.lute.verify.luau",
 	"tests/workflow.lute.verify.luau",
 }

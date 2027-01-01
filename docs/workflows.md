@@ -54,7 +54,25 @@ This paints four pictures and waits. After the director picks one, it makes the 
 - `files` names the files to expect, with `{name}` for the version. Set it for `script`, `python` and a `finish` with [levels](compute.md#settings).
 - `ask` holds the numbers and words of the step. The order can change them, and so can a review. They win over the settings of the job. `{words}` in a `prompt` becomes the words of the order. `words` replaces those words for one step.
 
-An unknown field is refused, so a slip in `review` cannot skip a person. Every maker, place and setting is checked before the first step runs.
+An unknown field is refused, so a slip in `review` cannot skip a person. Every maker, place and setting is checked before the first step runs. So are the programs, folders and ComfyUI models that the unmade steps need, and the sign-in of a rented service.
+
+Besides the [compute jobs](compute.md), the command has two makers of its own. `recipe` builds simple shapes in Blender from `parts` ([fields](../src/blender/init.luau)), within `triangles` and an optional `size`. `resize` makes a PNG of `width` by `height` from the step before.
+
+## Approved for delivery
+
+Roblox delivery takes only work that a brief asked for and a reviewer accepted. Name a brief after the workflow:
+
+```json
+"briefs": {
+  "prop": {
+    "kind": "rigid-mesh", "target": "roblox", "views": ["look"],
+    "rubric": "prop", "criteria": "One whole object. It matches the picture, and nothing is torn or floats.",
+    "requiredRights": ["source"], "rights": { "source": { "state": "known", "value": "generated:our-pipeline" } }
+  }
+}
+```
+
+The command prints `criteria` at each pause. Finished work then has `receipt.json`, the whole history, and `manifest.json`, which [Roblox delivery](native-codegen.md) takes. The last step needs a review. The reviewer must not be the maker, unless the brief says `"independence": "optional"`: add `--independent` to an approval only when that is true, and `--blind` when they did not know who made it. `style`, `description`, `constraints`, `semanticId` (the ID of the work) and `blindness` are optional. `views` names reviewed steps. The brief is fixed when the work begins. Both files are removed as soon as anything about the work changes, and written again when it is finished and approved.
 
 ## What a review can do
 
@@ -82,6 +100,6 @@ A `folder` place is a folder on this computer. Its path differs on each one, so 
 
 ## From Luau
 
-[`Workflow`](workflow-api.md#workflow) is the engine without the command. Supply a maker for a tool that Generate does not run, such as Studio, a Blender recipe or an image provider. A maker that needs a person answers `waiting`. The [example](../examples/workflow.luau) runs both ways from one order.
+[`Workflow`](workflow-api.md#workflow) is the engine without the command. Ready-made makers cover Blender recipes, image providers and resizing. Supply one for another tool, such as Studio or a video model. A maker that needs a person answers `waiting`. The [example](../examples/workflow.luau) runs both ways from one order.
 
-Give the order the `briefFingerprint` of the brief when you open the work, so that each review judges its rubric. `Workflow.receipt` then turns finished work into the [receipt](terms.md) of a brief, with one stage and review for each step, so `Generate.manifest` and Roblox delivery work as usual. Work that nobody approved gives a `produced` receipt, which cannot be delivered. Approve the last step to accept it. The brief decides whether a reviewer must be independent and blind, and each decision must say so. The command records neither and makes no receipt, so use the Luau calls for work that Roblox delivery will take.
+Give the order the `briefFingerprint` of the brief when you open the work, so that each review judges its rubric. `Workflow.receipt` then turns finished work into the [receipt](terms.md) of a brief, with one stage and review for each step, so `Generate.manifest` and Roblox delivery work as usual. Work that nobody approved gives a `produced` receipt, which cannot be delivered. Approve the last step to accept it. The brief decides whether a reviewer must be independent and blind, and each decision must say so.

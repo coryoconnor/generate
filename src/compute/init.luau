@@ -8,7 +8,17 @@ local Json = require "./core/ordered-json"
 local Secret = require "./core/secret"
 local Validation = require "./core/validation"
 
-export type Kind = "paint" | "shape" | "finish" | "reshape" | "preview" | "solid" | "script" | "sound" | "python"
+export type Kind =
+	"paint"
+	| "shape"
+	| "finish"
+	| "reshape"
+	| "preview"
+	| "film"
+	| "solid"
+	| "script"
+	| "sound"
+	| "python"
 export type Item = { [string]: unknown }
 export type Ran = { ok: boolean, stdout: string, stderr: string }
 export type Host = {
@@ -71,7 +81,7 @@ type Receipt = {
 	made: { [string]: string },
 }
 
-local KINDS = Validation.words "paint shape finish reshape preview solid script sound python"
+local KINDS = Validation.words "paint shape finish reshape preview film solid script sound python"
 local GLB = "model/gltf-binary"
 local MEDIA_TYPES: { [string]: string } = {
 	png = "image/png",
@@ -79,6 +89,7 @@ local MEDIA_TYPES: { [string]: string } = {
 	glb = GLB,
 	obj = "model/obj",
 	json = "application/json",
+	mp4 = "video/mp4",
 	flac = "audio/flac",
 	ogg = "audio/ogg",
 	mp3 = "audio/mpeg",
@@ -332,6 +343,31 @@ local function collect(config: Config, prepared: Prepared): Result
 	}
 end
 
+local function commandFor(config: Config, kind: Kind, content: string?): { string }
+	local arguments = table.clone(config.command)
+	for _, word in { kind, "--settings", config.settings } do
+		table.insert(arguments, word)
+	end
+	if content then
+		table.insert(arguments, "--content")
+		table.insert(arguments, content)
+	end
+	return arguments
+end
+
+local function said(ran: Ran): string
+	local words = string.gsub(if ran.stderr ~= "" then ran.stderr else ran.stdout, "%s+$", "")
+	return if words == "" then "the job failed without a message" else string.sub(words, -600)
+end
+
+local function ready(config: Config, kind: Kind, content: string?): string?
+	local arguments = commandFor(config, kind, content)
+	table.insert(arguments, "--ready")
+	local called, ran = pcall(config.host.run, arguments)
+	if not called then return `{config.command[1]} does not start: {ran}` end
+	return if ran.ok then nil else said(ran)
+end
+
 local function runAll(config: Config, jobs: { Job }): { Result }
 	local problems: { [number]: string } = {}
 	local ids: { [string]: boolean } = {}
@@ -353,15 +389,7 @@ local function runAll(config: Config, jobs: { Job }): { Result }
 		return results
 	end
 	local host = config.host
-	local arguments = table.clone(config.command)
-	for _, word in { jobs[1].kind, "--settings", config.settings } do
-		table.insert(arguments, word)
-	end
-	local content = jobs[1].content
-	if content then
-		table.insert(arguments, "--content")
-		table.insert(arguments, content)
-	end
+	local arguments = commandFor(config, jobs[1].kind, jobs[1].content)
 	local waiting: { [number]: Prepared } = {}
 	for index, job in jobs do
 		local ready = prepare(config, job)
@@ -384,10 +412,7 @@ local function runAll(config: Config, jobs: { Job }): { Result }
 	local ran = host.run(arguments)
 	for index, ready in waiting do
 		local result = collect(config, ready)
-		if not ran.ok and not result.ok and result.stage == "reply" then
-			local said = string.gsub(if ran.stderr ~= "" then ran.stderr else ran.stdout, "%s+$", "")
-			result = failure("run", if said == "" then "the job failed without a message" else string.sub(said, -600))
-		end
+		if not ran.ok and not result.ok and result.stage == "reply" then result = failure("run", said(ran)) end
 		results[index] = result
 	end
 	return results
@@ -395,4 +420,4 @@ end
 
 local function run(config: Config, job: Job): Result return runAll(config, { job })[1] end
 
-return table.freeze { validate = validate, run = run, runAll = runAll }
+return table.freeze { validate = validate, ready = ready, run = run, runAll = runAll }
