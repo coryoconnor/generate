@@ -34,9 +34,14 @@ local function world(name: string, service: string, cap: number?): World
 				python = { paint = "python", shape = "python", sound = "python" },
 				turn = { "python", FIXTURES .. "/worker.py" },
 			},
+			me = { connector = "hand", inbox = root .. "/inbox" },
 			modal = { volume = "models", ledger = root .. "/ledger.jsonl", idle_seconds = 0 },
 		},
 		jobs = jobs,
+		content = {
+			concept = { paint = { tool = "midjourney", service = "me", models = { image = "Midjourney" } } },
+			prop = { shape = { ask = { seed = 11 }, levels = { near = { faces = 8000 }, far = { faces = 900 } } } },
+		},
 	}
 	fs.writeStringToFile(root .. "/settings.json", json.serialize(settings))
 	local real = host {
@@ -157,6 +162,49 @@ describe("compute library", function()
 		expectShape(result.made[2].derivation, { invocation = { seed = "8", model = "short-model" } })
 	end)
 
+	it("waits for a person's picture, then records the tool and what it is for", function()
+		local at = world("person", "desktop")
+		local job = paint(at, "hut", function(job)
+			job.content = "concept"
+			job.outputs[1].file = "hut.png"
+		end)
+		local first = Compute.run(at.config, job)
+		expectShape(first, { ok = false, stage = "wait" })
+		for _, entry in fs.listDirectory(at.root .. "/inbox") do
+			local picture = string.gsub(entry.name, "%.txt$", ".png")
+			fs.writeStringToFile(`{at.root}/inbox/{picture}`, "\137PNG\r\n\26\npicture")
+		end
+		local second = Compute.run(at.config, job)
+		assert(second.ok, if second.ok then "" else second.reason)
+		expectShape(second.made[1].derivation, {
+			invocation = { provider = "me", model = "Midjourney", seed = "7" },
+			environment = { tool = "midjourney", content = "concept", computer = "by hand" },
+		})
+	end)
+
+	it("makes every level the settings ask for and records the numbers they gave", function()
+		local at = world("levels", "desktop")
+		local job: Compute.Job = {
+			kind = "shape",
+			content = "prop",
+			items = { { name = "crate", image = "crate.png", copies = HOUSE } },
+			inputs = { { file = "crate.png", bytes = "picture" } },
+			outputs = {
+				{ file = "crate-near.glb", artifactId = "near", locator = at.root .. "/kept/near.glb" },
+				{ file = "crate-far.glb", artifactId = "far", locator = at.root .. "/kept/far.glb" },
+			},
+		}
+		local result = Compute.run(at.config, job)
+		assert(result.ok, if result.ok then "" else result.reason)
+		expectShape(result.made[2].derivation, { invocation = { seed = "11" }, environment = { content = "prop" } })
+		local before = assert(result.made[1].derivation.invocation).parametersFingerprint
+		local settings = at.root .. "/settings.json"
+		fs.writeStringToFile(settings, (string.gsub(fs.readFileToString(settings), "8000", "7000")))
+		local again = Compute.run(at.config, job)
+		assert(again.ok, "the second run failed")
+		expect(assert(again.made[1].derivation.invocation).parametersFingerprint ~= before):toBe(true)
+	end)
+
 	it("refuses a wrong request before it runs anything", function()
 		local at = world("request", "desktop")
 		local function refused(change: (Compute.Job) -> (), why: string)
@@ -166,6 +214,7 @@ describe("compute library", function()
 			expect(result.reason):toContain(why)
 		end
 		refused(function(job) job.items = {} end, "no items")
+		refused(function(job) job.content = "--x" end, "`content` is a name")
 		refused(function(job) job.outputs = {} end, "no outputs")
 		refused(function(job) job.outputs[1].file = "../crate.glb" end, "relative path")
 		refused(function(job) job.outputs[1].file = "crate.xyz" end, "media type")

@@ -7,3 +7,4 @@ build/
 *.rbxmx
 
 /.lpm/
+__pycache__/

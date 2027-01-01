@@ -142,12 +142,13 @@ Public types ([src/blender/init.luau](../src/blender/init.luau)): `Blender.Budge
 
 ## Compute
 
-`require "@generate/src/compute"` runs the [compute jobs](compute.md) through an injected `Host`, on this computer or a rented one.
+`require "@generate/src/compute"` runs the [compute jobs](compute.md) through an injected `Host`, on this computer, a rented one or by hand.
 
 - `Compute.validate(job)` returns the first problem with a job or `nil`.
 - `Compute.run(config, job)` writes `job.items` and `job.inputs` to `config.scratch`, runs `config.command` with `config.settings`, and checks that the job read and made exactly the recorded bytes. It measures each GLB, enforces `output.budget`, writes each output to its `locator`, and returns `{ ok, made, undeclared, service, seconds, costMicros }` or `{ ok = false, stage, reason }`. Each of `made` has `bytes`, `artifact`, `derivation` and, for a GLB, `reading`. `undeclared` names files the job made that no output claims.
 - An input with an `artifactId` becomes a parent of every output. `costMicros` covers the whole job; a derivation carries it only when the job has one output. An output named after an item, such as `<name>.flac`, records the seed and model of that item.
-- `Compute.runAll(config, jobs)` runs jobs of one kind together and returns one result for each, in order. One wrong request refuses them all before anything starts.
+- `job.content` names what the result is for. The [settings](compute.md#settings) choose its tool, service, numbers and levels, and the derivation records `content` and `tool` in `environment`. The stage `wait` means that a person has to make something first; run the same job again when it is there.
+- `Compute.runAll(config, jobs)` runs jobs of one kind and content together and returns one result for each, in order. One wrong request refuses them all before anything starts.
 
 Public types ([src/compute/init.luau](../src/compute/init.luau)): `Compute.Config`, `Compute.Host`, `Compute.Input`, `Compute.Item`, `Compute.Job`, `Compute.Kind`, `Compute.Made`, `Compute.Output`, `Compute.Ran`, `Compute.Result`, `Compute.Stage`.
 

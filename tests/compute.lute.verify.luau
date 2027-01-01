@@ -12,7 +12,7 @@ local ROOT = "build/compute-spec"
 local MODELS = { image = "picture-model" }
 local CRATE: { [string]: json.Value } = { name = "crate", prompt = "a crate", seed = 7, width = 512, height = 512 }
 
-type Options = { cap: number?, billed: string?, request: json.Value?, busy: string? }
+type Options = { cap: number?, billed: string?, request: json.Value?, busy: string?, rush: string? }
 
 local function start(name: string): string
 	local root = ROOT .. "/" .. name
@@ -53,6 +53,7 @@ local function run(root: string, service: string, options: Options)
 			FAKE_WORKER = FIXTURES .. "/worker.py",
 			FAKE_BILLED = options.billed or "0",
 			FAKE_BUSY = options.busy or "",
+			FAKE_RUSH = options.rush or "",
 		},
 	})
 end
@@ -232,12 +233,130 @@ describe("compute", function()
 		expect(read(root .. "/out/receipt.json")):toContain '"made/seen.json"'
 	end)
 
+	local function chosen(root: string, kind: string, content: string, settings: string, items: string)
+		local filled = string.gsub(settings, "ROOT", root)
+		fs.writeStringToFile(root .. "/in/request.json", `\{"items": [{items}]}`)
+		fs.writeStringToFile(root .. "/settings.json", filled)
+		local pair = ("%s/in=%s/out"):format(root, root)
+		local command = { "python", "-B", "compute/run.py", kind, "--content", content }
+		for _, word in { "--settings", root .. "/settings.json", pair } do
+			table.insert(command, word)
+		end
+		return process.run(command, { env = { PYTHONPATH = FIXTURES } })
+	end
+
+	it("picks the tool, the place and the numbers by what the thing is for", function()
+		local root = start "content"
+		fs.writeStringToFile(root .. "/in/full.glb", "full")
+		local settings = [[{
+			"cap": { "dollars_a_month": 5 },
+			"services": {
+				"attic": { "connector": "desktop", "blender": "python", "turn": ["python", "WORKER"] },
+				"rival": { "connector": "other", "ledger": "ROOT/ledger.jsonl", "idle_seconds": 0 }
+			},
+			"jobs": { "finish": { "service": "attic", "ask": { "pixels": 64, "metal": false } } },
+			"content": {
+				"prop": { "finish": {
+					"ask": { "faces": 9000 },
+					"levels": { "near": { "pixels": 2048 }, "far": { "faces": 500 } }
+				} },
+				"rented": { "finish": { "service": "rival", "size": {
+					"gpu": "small", "rate": "gpu_hour_cost_small", "cores": 1, "memory_gib": 1, "minutes": 60
+				} } },
+				"odd": { "paint": { "tool": "blender" } },
+				"typo": { "finnish": {} }
+			}
+		}]]
+		settings = string.gsub(settings, "WORKER", FIXTURES .. "/worker.py")
+		local crate = '{"name": "crate", "full": "full.glb", "metres": 1, "metal": true, "faces": 7}'
+		local result = chosen(root, "finish", "prop", settings, crate)
+		expect(result.stderr):toBe ""
+		local record = read(root .. "/out/receipt.json")
+		for _, wanted in { '"service": "attic"', '"tool": "blender"', '"content": "prop"' } do
+			expect(record):toContain(wanted)
+		end
+		local flat = string.gsub(record, "%s+", " ")
+		expect(flat):toContain '"pixels": 2048, "metal": true, "faces": 7, "name": "crate-near"'
+		expect(flat):toContain '"pixels": 64, "metal": true, "faces": 500, "name": "crate-far"'
+		local rented = chosen(root, "finish", "rented", settings, crate)
+		expect(rented.stderr):toBe ""
+		expect(read(root .. "/out/receipt.json")):toContain '"service": "rival"'
+		expect(read(root .. "/ledger.jsonl")):toContain '"service": "rival"'
+		expect(chosen(root, "finish", "toy", settings, crate).stderr):toContain "the settings name no such content"
+		expect(chosen(root, "paint", "odd", settings, crate).stderr):toContain "blender does not do paint"
+		expect(chosen(root, "finish", "typo", settings, crate).stderr):toContain "finnish is not a kind of job"
+	end)
+
+	it("counts every rented service against one cap", function()
+		local root = start "shared"
+		local lines =
+			{ '{"id": "a", "month": "%s", "kind": "paint", "service": "rival", "dollars": 3.5, "held": false}\n' }
+		local month = process.run {
+			"python",
+			"-c",
+			"import datetime as d; print(d.datetime.now(d.timezone.utc).strftime('%Y-%m'), end='')",
+		}
+		fs.writeStringToFile(root .. "/ledger.jsonl", (string.format(lines[1], month.stdout)))
+		expect(run(root, "modal", { billed = "0.1" }).ok):toBe(true)
+		expect(run(root, "modal", { billed = "0.5" }).ok):toBe(false)
+	end)
+
+	it("hands a picture to a person and takes in the one they save", function()
+		local root = start "hand"
+		fs.writeStringToFile(root .. "/in/old.png", "old")
+		local settings = [[{
+			"cap": {},
+			"services": { "me": { "connector": "hand", "inbox": "ROOT/inbox" } },
+			"jobs": { "paint": { "service": "me", "models": { "image": "flux-model" } } },
+			"content": { "concept": { "paint": { "tool": "midjourney", "service": "me", "flags": "--style raw" } } }
+		}]]
+		local function ask(prompt: string)
+			local item = json.serialize {
+				name = "hut",
+				prompt = prompt,
+				seed = 7,
+				width = 1536,
+				height = 1024,
+				references = { "old.png" },
+			}
+			return chosen(root, "paint", "concept", settings, item)
+		end
+		local function sheet(): string
+			for _, entry in fs.listDirectory(root .. "/inbox") do
+				local name = string.match(entry.name, "^(hut%-%x+)%.txt$")
+				if name then return name end
+			end
+			error "no sheet"
+		end
+		local waiting = ask "a  hut\nby the sea"
+		expect(waiting.ok):toBe(false)
+		expect(waiting.stderr):toContain "waiting for you in"
+		local name = sheet()
+		local words = read(`{root}/inbox/{name}.txt`)
+		expect(words):toContain "a hut by the sea --ar 3:2 --seed 7 --style raw"
+		expect(words):toContain(name .. ".png")
+		expect(read(`{root}/inbox/{name}-reference-1.png`)):toBe "old"
+		fs.writeStringToFile(`{root}/inbox/{name}.png`, "a web page")
+		expect(ask("a  hut\nby the sea").stderr):toContain "is not a PNG"
+		fs.writeStringToFile(`{root}/inbox/{name}.png`, "\137PNG\r\n\26\npicture")
+		expect(ask("a hut by the sea").stderr):toBe ""
+		expect(read(root .. "/out/hut.png")):toContain "picture"
+		local record = read(root .. "/out/receipt.json")
+		expect(record):toContain '"tool": "midjourney"'
+		expect(string.find(record, "flux-model", 1, true)):toBe(nil)
+		expect(ask("another hut").ok):toBe(false)
+	end)
+
 	it("tries again when the service is busy", function()
 		local root = start "busy"
 		fs.writeStringToFile(root .. "/busy", "")
-		local result = run(root, "modal", { busy = root .. "/busy" })
-		expect(result.ok):toBe(true)
-		expect(string.find(result.stdout, "trying again", 1, true) ~= nil):toBe(true)
+		fs.writeStringToFile(root .. "/rush", "")
+		local once: { Options } = { { busy = root .. "/busy" }, { rush = root .. "/rush" } }
+		for _, options in once do
+			local result = run(root, "modal", options)
+			expect(result.stderr):toBe ""
+			expect(result.stdout):toContain "trying again"
+		end
 	end)
 
 	it("runs a project's own script and brings back only what it wrote", function()

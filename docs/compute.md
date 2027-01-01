@@ -2,25 +2,31 @@
 
 Call these jobs through [`Compute.run`](api.md#compute), which checks each result and returns its artifact and derivation. The [example](../examples/compute-job.luau) has a host for Lute.
 
-`compute/run.py` is the runner that it starts. It runs one kind of art job on this computer or on a rented one. The caller names the kind. The settings file names the service, so no caller changes when a job moves.
+`compute/run.py` is the runner that it starts. Three things about a job are separate, so changing one leaves the others alone:
 
-| Kind | Makes | Needs |
+- **Content** is what the result is for, such as a marketing picture, a concept, a character pose or a prop. You name these in the settings.
+- **Tool** is the program that makes it, such as FLUX or Midjourney.
+- **Service** is the place where the tool runs: this computer, a rented one, or a person's hands.
+
+The caller names a kind of job and its content. The settings file chooses the tool, the service and the numbers, so no caller changes when those do.
+
+| Kind | Makes | Tool |
 | --- | --- | --- |
-| `paint` | A PNG from a prompt and optional reference pictures | ComfyUI and a FLUX model |
-| `shape` | A detailed GLB, and a small one when `faces` is set, from one picture | TRELLIS.2 |
-| `finish` | A game-size GLB with baked color, roughness, metalness and normal pictures | Blender 4.5 |
-| `reshape` | A GLB scaled, bent, cut, collapsed or recolored, with its texture kept | Blender 4.5 |
-| `preview` | Eevee pictures of a GLB or FBX, and its size and triangles | Blender 4.5 |
-| `solid` | A closed OBJ from a leaky GLB, for sculpting over | Python with NumPy, SciPy and scikit-image |
-| `script` | Whatever your own Blender script writes | Blender 4.5 |
-| `python` | Whatever your own Python script writes | Python with NumPy, SciPy, Pillow and OpenCV |
-| `sound` | A FLAC from a prompt, or a variation of an audio file | ComfyUI and Stable Audio 3 |
+| `paint` | A PNG from a prompt and optional reference pictures | `flux` (ComfyUI and a FLUX model), or `midjourney` by hand |
+| `shape` | A detailed GLB, and a small one when `faces` is set, from one picture | `trellis` (TRELLIS.2) |
+| `solid` | A closed OBJ from a leaky GLB, for sculpting over | `scikit-image`, with NumPy and SciPy |
+| `finish` | A game-size GLB with baked color, roughness, metalness and normal pictures | `blender` (4.5) |
+| `reshape` | A GLB scaled, bent, cut, collapsed or recolored, with its texture kept | `blender` |
+| `preview` | Eevee pictures of a GLB or FBX, and its size and triangles | `blender` |
+| `script` | Whatever your own Blender script writes | `blender` |
+| `python` | Whatever your own Python script writes | `python`, with NumPy, SciPy, Pillow and OpenCV |
+| `sound` | A FLAC from a prompt, or a variation of an audio file | `stable-audio` (ComfyUI and Stable Audio 3) |
 
 ```console
-python compute/run.py paint --settings settings.json jobs/crate=made/crate
+python compute/run.py paint --content concept --settings settings.json jobs/crate=made/crate
 ```
 
-Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the service, seconds, dollars, models, Generate version, the whole request, and the SHA-256 of every file it `read` and `made`. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
+Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the content, tool, service, seconds, dollars, models, Generate version, the whole request, and the SHA-256 of every file it `read` and `made`. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
 
 ## Requests
 
@@ -52,24 +58,50 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
   "cap": { "dollars_a_month": 30 },
   "services": {
     "desktop": { "python": { "paint": "python", "shape": "python", "solid": "python", "sound": "python", "python": "python" }, "blender": "blender" },
-    "modal": { "volume": "generate-models", "ledger": "~/compute-ledger.jsonl" }
+    "modal": { "volume": "generate-models", "ledger": "~/compute-ledger.jsonl" },
+    "me": { "connector": "hand", "inbox": "~/pictures-to-make" }
   },
   "jobs": {
-    "finish": { "service": "desktop", "waits": false, "size": { "cores": 8, "memory_gib": 16, "minutes": 10, "at_once": 5 } }
+    "paint": { "service": "desktop", "models": { "image": "flux.safetensors", "text": "text.safetensors", "pixels": "vae.safetensors", "family": "flux3" } },
+    "shape": { "service": "desktop" },
+    "finish": { "service": "modal", "size": { "cores": 8, "memory_gib": 16, "minutes": 10, "at_once": 5 } }
+  },
+  "content": {
+    "concept": { "paint": { "tool": "midjourney", "service": "me", "flags": "--style raw", "models": { "image": "Midjourney" } } },
+    "pose": { "paint": { "ask": { "width": 1024, "height": 1536, "steps": 20 } } },
+    "prop": {
+      "shape": { "ask": { "full_faces": 200000 } },
+      "finish": { "ask": { "pixels": 1024 }, "levels": { "near": { "faces": 8000 }, "mid": { "faces": 3000 }, "far": { "faces": 800, "pixels": 512 } } }
+    }
   }
 }
 ```
 
-- `jobs.<kind>.service` is the one setting that moves a job.
-- `jobs.<kind>.models` names model files: `image`, `text`, `pixels` and `family` for `paint`. `mesh` for `shape` only names the model in the record. `long`, `short` and `text` for `sound`.
-- `jobs.<kind>.size` applies to a rented computer: `gpu`, its price name `rate`, `cores`, `memory_gib`, `minutes`, `start_minutes` (10) and `at_once`.
+- `jobs.<kind>` is how that kind of job is done when nothing else is said. `content.<name>.<kind>` changes any part of it for one content. A kind that a content leaves out is done the usual way. A content that names another `tool` starts afresh, because the usual models and numbers belong to the usual tool.
+- `ask` holds the numbers and words that every item starts from. An item that gives its own wins.
+- `levels` makes each item once per level, as `<name>-<level>`, and that level's numbers win over the item's. In the example, one detailed `crate` becomes `crate-near`, `crate-mid` and `crate-far`. Each level is made from the detailed model, not from the level before it. Name every output that you want in `job.outputs`.
+- `service` moves a job. `services.<name>.connector` says how to reach it, and is its name when left out.
+- `models` names model files: `image`, `text`, `pixels` and `family` for `paint`. `mesh` for `shape` only names the model in the record. `long`, `short` and `text` for `sound`.
+- `size` applies to a rented computer: `gpu`, its price name `rate`, `cores`, `memory_gib`, `minutes`, `start_minutes` (10) and `at_once`.
 - `services.desktop.turn` is a command prefix that waits for a shared graphics card. `{job}` becomes the kind. A job with `"waits": false` skips it. `turn_folder` is where it runs.
 - `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`. `COMFY_ARGUMENTS` adds options to ComfyUI, such as `--vram-headroom 4 --disable-pinned-memory` to leave memory to other programs. If ComfyUI stops with an access violation while it loads a model, add `--disable-dynamic-vram`, and use `--reserve-vram 4` in place of `--vram-headroom 4`. `COMFY_PORT` moves it from port 8199.
 - A `local.json` beside the settings file adds private fields to a service, such as paths. Keep it out of version control.
 
+## Connectors
+
+| Connector | Runs a job | Settings |
+| --- | --- | --- |
+| `desktop` | On this computer | `python`, `blender`, `turn`, `turn_folder`, `environment` |
+| `modal` | On computers rented from Modal | `volume`, `ledger` |
+| `hand` | By a person, for a tool that programs may not use | `inbox` |
+
+A connector is one file, `compute/connect_<name>.py`, with `run(work, pairs)`. One for another rental service gives `cloud.run` a way to ask its prices and what it has billed this month, and a way to open it and send one command with its files. The cap, the ledger, parallel jobs and records are shared. A connector of your own can sit in any folder on `PYTHONPATH`.
+
+`hand` exists for Midjourney, whose rules forbid automation. The first run writes a text file for each item in `inbox`, with the prompt to paste, and copies of its reference pictures. The result has the stage `wait`. Make the picture, save it under the PNG name in that text file, and run the same job again to take it in. A changed prompt or reference asks for a new picture.
+
 ## Spending
 
-Before a rented job starts, its worst cost is added to the larger of the ledger and the month's metered cost that Modal reports. A total above the cap refuses the job and starts nothing. The first use of a kind also builds its computer image. That build is metered by Modal and counted afterwards, not reserved. Keep a spending limit in the Modal account too.
+Before a rented job starts, its worst cost is added to the larger of the ledger and the month's metered cost that the service reports. Give every rented service the same `ledger`, so that they share one cap. A total above the cap refuses the job and starts nothing. The first use of a kind also builds its computer image. That build is metered by Modal and counted afterwards, not reserved. Keep a spending limit in the Modal account too.
 
 Modal keeps its key in its own configuration file. Install `modal` in the Python that runs `compute/run.py`, sign in with `modal token new`, and put the model files in the volume under `paint/`, `shape/` and `sound/`. `paint/` and `sound/` keep the folder names of ComfyUI, such as `sound/checkpoints/` and `sound/text_encoders/`.
 

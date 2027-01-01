@@ -1,12 +1,13 @@
 import argparse
+import importlib.util
 import json
 import os
 import pathlib
 import re
 import sys
 
-import desktop
-from common import KINDS, request_for
+from common import request_for
+from tools import KINDS, chosen
 
 
 def settings_from(path):
@@ -31,25 +32,20 @@ def main():
     parser = argparse.ArgumentParser(prog="run.py")
     parser.add_argument("kind", choices=KINDS)
     parser.add_argument("--settings", required=True)
+    parser.add_argument("--content")
     parser.add_argument("folders", nargs="+", metavar="IN=OUT")
     given = parser.parse_args()
     settings = settings_from(given.settings)
-    job = settings["jobs"][given.kind]
+    work = chosen(settings, given.kind, given.content)
     pairs = [tuple(map(folder, pair.split("=", 1))) for pair in given.folders]
     if any(len(pair) != 2 for pair in pairs):
         parser.error("give each job as IN=OUT")
     for source, _ in pairs:
-        request_for(given.kind, job, source)
-    service = settings["services"][job["service"]]
-    if job["service"] == "desktop":
-        desktop.run(given.kind, job, service, pairs)
-    elif job["service"] == "modal":
-        import cloud
-
-        cloud.run(given.kind, job, service, pairs, settings["cap"]["dollars_a_month"],
-                  pathlib.Path(service["ledger"]).expanduser())
-    else:
-        raise SystemExit(f"{job['service']}: no such service")
+        request_for(given.kind, work.job, source)
+    connector = work.place.get("connector", work.service)
+    if not re.fullmatch(r"[a-z_]+", connector) or not importlib.util.find_spec(f"connect_{connector}"):
+        raise SystemExit(f"{connector}: no such connector")
+    importlib.import_module(f"connect_{connector}").run(work, pairs)
 
 
 if __name__ == "__main__":

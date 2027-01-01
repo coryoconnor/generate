@@ -50,21 +50,29 @@ class Ledger:
         with self.path.open("a", encoding="utf-8") as out:
             out.write(json.dumps(record) + "\n")
 
-    def spent(self):
+    def spent(self, service, billed):
         lines = self.path.read_text(encoding="utf-8").splitlines() if self.path.exists() else []
         jobs = {}
         for record in map(json.loads, filter(None, lines)):
             jobs.setdefault(record["id"], {}).update(record)
-        return sum(job["dollars"] for job in jobs.values() if job["month"] == month())
+        mine, others = 0.0, 0.0
+        for job in jobs.values():
+            if job["month"] == month():
+                if job.get("service", service) == service:
+                    mine += job["dollars"]
+                else:
+                    others += job["dollars"]
+        return max(mine, billed) + others
 
-    def reserve(self, kind, dollars, billed):
+    def reserve(self, kind, service, dollars, billed):
         def action():
-            used = max(self.spent(), billed)
+            used = self.spent(service, billed)
             if used + dollars > self.cap:
                 raise OverCap(f"refused: {kind} could cost ${dollars:.2f}; ${used:.2f} of this month's "
                               f"${self.cap:.2f} is used or held")
             ticket = uuid.uuid4().hex
-            self._append({"id": ticket, "month": month(), "kind": kind, "dollars": round(dollars, 6), "held": True})
+            self._append({"id": ticket, "month": month(), "kind": kind, "service": service,
+                          "dollars": round(dollars, 6), "held": True})
             return ticket
 
         return self._locked(action)

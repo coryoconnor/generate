@@ -30,6 +30,7 @@ export type Output = {
 }
 export type Job = {
 	kind: Kind,
+	content: string?,
 	items: { Item },
 	inputs: { Input }?,
 	outputs: { Output },
@@ -43,13 +44,16 @@ export type Made = {
 	artifact: Generate.Artifact,
 	derivation: Generate.Derivation,
 }
-export type Stage = "request" | "run" | "reply" | "measure" | "budget" | "record"
+export type Stage = "request" | "wait" | "run" | "reply" | "measure" | "budget" | "record"
 export type Result =
 	{ ok: true, made: { Made }, undeclared: { string }, service: string, seconds: number, costMicros: number }
 	| { ok: false, stage: Stage, reason: string }
 type Prepared = { job: Job, folder: string, read: { [string]: string } }
 type Receipt = {
 	service: string,
+	tool: string?,
+	asked: string?,
+	items: { Item },
 	version: string,
 	seconds: number,
 	costMicros: number,
@@ -86,9 +90,9 @@ local function mediaType(output: Output): string?
 	return output.mediaType or MEDIA_TYPES[string.lower(string.match(output.file, "%.(%w+)$") or "")]
 end
 
-local function itemOf(job: Job, file: string): Item?
-	if #job.items == 1 then return job.items[1] end
-	for _, item in job.items do
+local function itemOf(items: { Item }, file: string): Item?
+	if #items == 1 then return items[1] end
+	for _, item in items do
 		if type(item.name) == "string" and item.name == string.match(file, "^(.*)%.%w+$") then return item end
 	end
 	return nil
@@ -96,6 +100,9 @@ end
 
 local function validate(job: Job): string?
 	if not KINDS[job.kind] then return `{job.kind} is not a kind of job` end
+	if job.content and not string.find(job.content, "^%w[%w_-]*$") then
+		return "`content` is a name of letters, digits, _ or -"
+	end
 	if #job.items == 0 then return "the request has no items" end
 	if #job.outputs == 0 then return "the request names no outputs" end
 	local clean, secret = pcall(Secret.validate, job.items, "the compute request")
@@ -131,6 +138,7 @@ local function prepare(config: Config, job: Job): Prepared
 	end
 	local key = Generate.fingerprint {
 		kind = job.kind,
+		content = job.content or "",
 		items = job.items,
 		read = read,
 		outputs = ids,
@@ -147,11 +155,13 @@ local function texts(value: unknown): { [string]: string }
 	return result
 end
 
-local function receiptOf(config: Config, prepared: Prepared): (Receipt?, string)
+local function receiptOf(config: Config, prepared: Prepared): (Receipt?, string, Stage?)
 	local found, text = pcall(config.host.read, prepared.folder .. "/out/receipt.json")
 	local decoded, value = pcall(config.host.decode, if found then text else "")
 	local record = if decoded then Validation.object(value) else nil
-	if record == nil then return nil, "the job left no record" end
+	if record == nil then return nil, "the job left no record", nil end
+	local waiting = record.waiting
+	if type(waiting) == "string" then return nil, waiting, "wait" end
 	local service, version, seconds, dollars = record.service, record.generate, record.seconds, record.dollars
 	if
 		type(service) ~= "string"
@@ -159,18 +169,28 @@ local function receiptOf(config: Config, prepared: Prepared): (Receipt?, string)
 		or type(seconds) ~= "number"
 		or type(dollars) ~= "number"
 	then
-		return nil, "the record lacks its service, version, seconds or dollars"
+		return nil, "the record lacks its service, version, seconds or dollars", nil
 	end
-	if record.kind ~= prepared.job.kind then return nil, "the record is for another kind of job" end
+	if record.kind ~= prepared.job.kind then return nil, "the record is for another kind of job", nil end
 	local read = texts(record.read)
 	for file, digest in prepared.read do
-		if read[file] ~= digest then return nil, `the job did not read the {file} it was given` end
+		if read[file] ~= digest then return nil, `the job did not read the {file} it was given`, nil end
 	end
 	for file in read do
-		if prepared.read[file] == nil then return nil, `the job read {file}, which it was not given` end
+		if prepared.read[file] == nil then return nil, `the job read {file}, which it was not given`, nil end
+	end
+	local items: { Item } = {}
+	if type(record.items) == "table" then
+		for _, item in record.items do
+			local fields: Item = Validation.object(item) or {}
+			table.insert(items, fields)
+		end
 	end
 	return {
 		service = service,
+		asked = if type(record.asked) == "string" then record.asked else nil,
+		items = items,
+		tool = if type(record.tool) == "string" then record.tool else nil,
 		version = version,
 		seconds = seconds,
 		costMicros = math.round(dollars * 1e6),
@@ -178,13 +198,14 @@ local function receiptOf(config: Config, prepared: Prepared): (Receipt?, string)
 		computer = if type(record.computer) == "string" then record.computer else nil,
 		made = texts(record.made),
 	},
-		""
+		"",
+		nil
 end
 
 local function collect(config: Config, prepared: Prepared): Result
 	local job, host = prepared.job, config.host
-	local receipt, invalid = receiptOf(config, prepared)
-	if receipt == nil then return failure("reply", invalid) end
+	local receipt, invalid, stage = receiptOf(config, prepared)
+	if receipt == nil then return failure(stage or "reply", invalid) end
 	local parents: { Generate.ParentRef }, inputDigests: { string } = {}, {}
 	for _, input in job.inputs or {} do
 		local digest = prepared.read[input.file]
@@ -192,14 +213,21 @@ local function collect(config: Config, prepared: Prepared): Result
 		if input.artifactId then table.insert(parents, { artifactId = input.artifactId, artifactDigest = digest }) end
 	end
 	local environment: { [string]: string } = { computer = receipt.computer or "this computer" }
+	if receipt.tool then environment.tool = receipt.tool end
+	if job.content then environment.content = job.content end
 	for role, model in receipt.models do
 		environment["model." .. role] = model
 	end
-	local parameters =
-		Generate.fingerprint { kind = job.kind, items = job.items, models = receipt.models, read = prepared.read }
+	local parameters = Generate.fingerprint {
+		kind = job.kind,
+		items = job.items,
+		asked = receipt.asked or "",
+		models = receipt.models,
+		read = prepared.read,
+	}
 	local made: { Made } = {}
 	for _, output in job.outputs do
-		local item: Item = itemOf(job, output.file) or {}
+		local item: Item = itemOf(receipt.items, output.file) or {}
 		local seed = item.seed
 		local own = if type(item.model) == "string" then receipt.models[item.model] else nil
 		local claimed = receipt.made[output.file]
@@ -280,7 +308,9 @@ local function runAll(config: Config, jobs: { Job }): { Result }
 	local ids: { [string]: boolean } = {}
 	for index, job in jobs do
 		problems[index] = validate(job)
-		if job.kind ~= jobs[1].kind then problems[index] = "jobs that run together share one kind" end
+		if job.kind ~= jobs[1].kind or job.content ~= jobs[1].content then
+			problems[index] = "jobs that run together share one kind and content"
+		end
 		for _, output in job.outputs do
 			if ids[output.artifactId] then problems[index] = problems[index] or `{output.artifactId} is made twice` end
 			ids[output.artifactId] = true
@@ -297,6 +327,11 @@ local function runAll(config: Config, jobs: { Job }): { Result }
 	local arguments = table.clone(config.command)
 	for _, word in { jobs[1].kind, "--settings", config.settings } do
 		table.insert(arguments, word)
+	end
+	local content = jobs[1].content
+	if content then
+		table.insert(arguments, "--content")
+		table.insert(arguments, content)
 	end
 	local prepared: { Prepared } = {}
 	for index, job in jobs do

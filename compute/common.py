@@ -4,11 +4,8 @@ import pathlib
 import re
 import time
 
-KINDS = ("paint", "shape", "finish", "reshape", "preview", "solid", "script", "sound", "python")
-IN_BLENDER = ("finish", "reshape", "preview", "script")
 FILES = {"paint": "references", "shape": "image", "finish": "full", "reshape": "model", "preview": "model",
          "solid": "model", "script": "script", "sound": "audio", "python": "script"}
-RUNS = {"python": "script"}
 
 
 def unheard(item, models):
@@ -48,10 +45,16 @@ def wrong(kind, item, source, models):
     return None
 
 
+def filled(items, job):
+    levels = job.get("levels") or {None: {}}
+    return [{**job.get("ask", {}), **item, **fields, **({"name": f"{item.get('name', '')}-{level}"} if level else {})}
+            for item in items for level, fields in levels.items()]
+
+
 def request_for(kind, job, source):
     source = pathlib.Path(source)
     request = json.loads((source / "request.json").read_text(encoding="utf-8"))
-    items, names = request.get("items"), set()
+    items, names = filled(request.get("items") or [], job), set()
     models = {**job.get("models", {}), **request.get("models", {})}
     if not items:
         raise SystemExit(f"{source}: the request has no items")
@@ -62,7 +65,7 @@ def request_for(kind, job, source):
         names.add(name)
         if problem := wrong(kind, item, source, models):
             raise SystemExit(f"{source}: {name}: {problem}")
-    return {**request, "models": models}
+    return {**request, "items": items, "models": models}
 
 
 def digests(root, paths):
@@ -74,13 +77,15 @@ def version():
     return re.search(r"^## (\d+\.\d+\.\d+)$", text, re.M)[1]
 
 
-def receipt(source, target, service, kind, request, began, dollars, **more):
+def receipt(work, source, target, request, began, dollars, **more):
     seconds, inputs = time.time() - began, [path for path in source.rglob("*") if path.is_file()]
     made = [path for path in target.rglob("*") if path.is_file() and path.stat().st_mtime >= began - 2
             and target / "job" not in path.parents and path.name not in ("receipt.json", "times.json", "log.txt")]
-    record = {"service": service, "kind": kind, "seconds": round(seconds, 1), "dollars": round(dollars, 4),
+    record = {"service": work.service, "kind": work.kind, "tool": work.tool, "content": work.content,
+              "seconds": round(seconds, 1), "dollars": round(dollars, 4),
               "generate": version(), "models": request["models"], "items": request["items"],
+              "asked": hashlib.sha256(json.dumps(request["items"], sort_keys=True).encode()).hexdigest(),
               "read": digests(source, [path for path in inputs if path.name != "request.json"]),
               "made": digests(target, made), **more}
     (target / "receipt.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    print(f"{kind} on {service}: {seconds:.0f} s, ${dollars:.3f} -> {target}", flush=True)
+    print(f"{work.kind} on {work.service}: {seconds:.0f} s, ${dollars:.3f} -> {target}", flush=True)

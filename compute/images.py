@@ -83,3 +83,6 @@ solving = with_jobs(
 scripting = with_jobs(
     modal.Image.debian_slim(python_version="3.12")
     .pip_install("numpy==2.2.6", "scipy==1.15.3", "pillow==12.3.0", "opencv-python-headless==5.1.0.95"))
+
+IMAGES = {"flux": painting, "stable-audio": sounding, "trellis": shaping, "blender": modelling,
+          "scikit-image": solving, "python": scripting}

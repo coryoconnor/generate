@@ -4,24 +4,25 @@ import pathlib
 import subprocess
 import time
 
-from common import IN_BLENDER, RUNS, receipt, request_for
+from common import receipt, request_for
 
-HERE = pathlib.Path(__file__).resolve().parent
+JOBS = pathlib.Path(__file__).resolve().parent / "jobs"
 
 
-def run(kind, job, service, pairs):
-    script = str(HERE / "jobs" / f"{RUNS.get(kind, kind)}.py")
-    command = [service["blender"], "-b", "--factory-startup", "--python-exit-code", "1", "-P", script, "--"] \
-        if kind in IN_BLENDER else [service["python"][kind], script]
-    turn = [part.replace("{job}", kind) for part in service.get("turn", [])] if job.get("waits", True) else []
-    environment = {**os.environ, **service.get("environment", {})}
+def run(work, pairs):
+    place, kind = work.place, work.kind
+    command = work.command(JOBS, place.get("blender"), place.get("python", {}).get(kind))
+    if not command[0]:
+        raise SystemExit(f"{work.service}: the settings name no program for {kind}")
+    turn = [part.replace("{job}", kind) for part in place.get("turn", [])] if work.job.get("waits", True) else []
+    environment = {**os.environ, **place.get("environment", {})}
     for source, target in pairs:
         began = time.time()
         target.mkdir(parents=True, exist_ok=True)
         (target / "times.json").unlink(missing_ok=True)
         filled = target / "job"
         filled.mkdir(exist_ok=True)
-        request = request_for(kind, job, source)
+        request = request_for(kind, work.job, source)
         for path in source.rglob("*"):
             if path.is_file():
                 copy = filled / path.relative_to(source)
@@ -29,9 +30,9 @@ def run(kind, job, service, pairs):
                 copy.write_bytes(path.read_bytes())
         (filled / "request.json").write_text(json.dumps(request), encoding="utf-8")
         done = subprocess.run([*turn, *command, str(filled), str(target)], env=environment,
-                              cwd=service.get("turn_folder"))
+                              cwd=place.get("turn_folder"))
         if done.returncode:
             raise SystemExit(f"{kind} failed on this computer with exit {done.returncode}; its message is above")
         times = target / "times.json"
         worked = sum(json.loads(times.read_text(encoding="utf-8")).values()) if times.exists() else time.time() - began
-        receipt(source, target, "desktop", kind, request, began, 0.0, worked_seconds=round(worked, 1))
+        receipt(work, source, target, request, began, 0.0, worked_seconds=round(worked, 1))
