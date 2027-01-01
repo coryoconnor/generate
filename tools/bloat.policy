@@ -1,14 +1,14 @@
 return {
 	exclude = { "LICENSE" },
 	files = {
-		{ match = "CHANGELOG.md", lines = 230 },
+		{ match = "CHANGELOG.md", lines = 234 },
 		{ match = "**/*.md", lines = 200 },
 		{ match = "**/*.luau", lines = 500 },
 		{ match = "**/*.py", lines = 300 },
 		{ match = "**", lines = 100 },
 	},
 	ratchets = {},
-	trees = { ["."] = 25045, docs = 917, examples = 1187, src = 11829, tests = 8323, tools = 704 },
+	trees = { ["."] = 25069, docs = 917, examples = 1187, src = 11829, tests = 8323, tools = 728 },
 	literals = { match = { "**/*.luau" }, minLines = 250, share = 0.45 },
 	dates = {
 		match = {
