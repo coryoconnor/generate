@@ -67,12 +67,23 @@ local function fetch(store: Store, name: string, digest: string, places: { strin
 end
 
 local function folder(root: string, host: Folder): Place
+	local function reach()
+		if not host.exists(root) then
+			error(`{root} is not there; connect its drive, start the app that provides it, or create it once`, 0)
+		end
+	end
 	return {
 		put = function(name: string, bytes: string)
-			host.write(`{root}/{name}.part`, bytes)
-			host.move(`{root}/{name}.part`, `{root}/{name}`)
+			reach()
+			local saved, problem = pcall(function()
+				host.write(`{root}/{name}.part`, bytes)
+				if host.read(`{root}/{name}.part`) ~= bytes then error("only part of it was written", 0) end
+				host.move(`{root}/{name}.part`, `{root}/{name}`)
+			end)
+			if not saved then error(`{root} could not take {#bytes} bytes; is it full? ({tostring(problem)})`, 0) end
 		end,
 		get = function(name: string): string?
+			reach()
 			local path = `{root}/{name}`
 			return if host.exists(path) then host.read(path) else nil
 		end,

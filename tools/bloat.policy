@@ -8,7 +8,7 @@ return {
 		{ match = "**", lines = 100 },
 	},
 	ratchets = {},
-	trees = { ["."] = 29039, docs = 1114, examples = 1256, src = 13673, tests = 9545, tools = 751 },
+	trees = { ["."] = 29082, docs = 1114, examples = 1256, src = 13684, tests = 9577, tools = 751 },
 	literals = { match = { "**/*.luau" }, minLines = 250, share = 0.45 },
 	dates = {
 		match = {

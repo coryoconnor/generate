@@ -39,6 +39,31 @@ describe("store", function()
 		expect(Store.fetch(store, "../settings.json", kept.digest, { "one" }).ok):toBe(false)
 	end)
 
+	it("says when a folder is missing or full, and leaves no half file under the real name", function()
+		local files: { [string]: string } = {}
+		local there, room = false, 100
+		local place = Store.folder("drive", {
+			exists = function(path: string): boolean return if path == "drive" then there else files[path] ~= nil end,
+			read = function(path: string): string return files[path] end,
+			write = function(path: string, bytes: string) files[path] = string.sub(bytes, 1, room) end,
+			move = function(from: string, to: string)
+				files[to], files[from] = files[from], nil
+			end,
+		})
+		local store: Store.Store = { digest = sha256, places = { drive = place } }
+		local function keep(): Store.Kept return Store.keep(store, "a master", "crate", "glb", { "drive" }) end
+		local gone = keep()
+		assert(not gone.ok and string.find(gone.reason, "drive is not there", 1, true), "a missing drive was accepted")
+		expect(next(files)):toBe(nil)
+		there, room = true, 3
+		local full = keep()
+		assert(not full.ok and string.find(full.reason, "is it full", 1, true), "a cut-off file was accepted")
+		room = 100
+		local kept = keep()
+		assert(kept.ok, if kept.ok then "" else kept.reason)
+		expect(files["drive/" .. kept.name]):toBe "a master"
+	end)
+
 	it("keeps and fetches through the program for a rented place", function()
 		local root = "build/store-spec"
 		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
@@ -93,6 +118,7 @@ describe("the make command", function()
 			},
 		}
 		real.write(root .. "/settings.json", OrderedJson.value(settings))
+		fs.createDirectory(root .. "/shelf")
 		local function make(...: string): Compute.Ran
 			local arguments = { "lute", "run", "compute/make.luau", "--made", root .. "/made", ... }
 			local ran = process.run(arguments)
@@ -121,7 +147,13 @@ describe("the make command", function()
 		expectSays(make("run", "crate"), true, "done")
 		fs.remove(FAIL)
 		expectSays(make("show", "crate"), true, "*1  build/make-spec/made/crate/shape-1.glb")
-		expect(#fs.listDirectory(root .. "/shelf/prop/crate")):toBe(3)
+		local models, histories = 0, 0
+		for _, entry in fs.listDirectory(root .. "/shelf/prop/crate") do
+			models += if string.find(entry.name, "^shape%-1%-%x+%.glb$") then 1 else 0
+			histories += if string.find(entry.name, "^history%-%x+%.json$") then 1 else 0
+		end
+		expect(models):toBe(1)
+		expect(histories >= 1):toBe(true)
 		expect(fs.exists(root .. "/made/crate/busy")):toBe(false)
 	end)
 end)
