@@ -20,6 +20,8 @@ def settings_from(path):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="run.py")
     parser.add_argument("kind", choices=KINDS)
     parser.add_argument("--settings", required=True)

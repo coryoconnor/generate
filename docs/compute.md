@@ -24,7 +24,7 @@ Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names.
 - `finish`: `full`, `metres`, then `faces` or `low`. Optional `measure` (`height`, else the longest side), `pixels` (1024), `metal` (true) and `reach` (0.03).
 - `preview`: `model`, optional `turns` in degrees (`[35]`) and `pixels` (768).
 
-Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can see from outside before it reduces the mesh, so hidden inner walls do not break through. It refuses when the mesh cannot reach `faces`. Use `low` only for a mesh reduced elsewhere.
+Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can see from outside before it reduces the mesh, so hidden inner walls do not break through. A wall seen through an opening stays, and can still break through when `faces` is low: a vented lantern broke at 3,000 and held at 8,000. Look at a `preview` before you accept a model. It refuses when the mesh cannot reach `faces`. Use `low` only for a mesh reduced elsewhere.
 
 ## Settings
 
