@@ -40,6 +40,10 @@ Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names.
 
 Give `finish` the detailed GLB and `faces`. It removes surfaces that nobody can see from outside before it reduces the mesh, so hidden inner walls do not break through. A wall seen through an opening stays, and can still break through when `faces` is low: a vented lantern broke at 3,000 and held at 8,000. Look at a `preview` before you accept a model. It refuses when the mesh cannot reach `faces`. Use `low` only for a mesh reduced elsewhere.
 
+## CuMesh on your own computer
+
+TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an unset value and pull a model into long spikes. The rented image is built with the fix. For `shape` on your own computer, change `__device__` to `__host__ __device__` in `src/dtypes.cuh`, on both the declaration and the definition of `Vec3f::Vec3f()`. Then build and install it again.
+
 ## Settings
 
 ```json

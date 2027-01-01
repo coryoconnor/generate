@@ -9,6 +9,8 @@ CUMESH = "12289e1062f0603f2f0d0771b02e1395d247f26f"
 RASTER = "253ac4fcea7de5f396371124af597e6cc957bfae"
 FLEX = "6dd94a859c26ee8246888502eada3dd8ad85532e"
 BLENDER = "blender-4.5.10-linux-x64"
+ZEROED = (r"sed -i -E 's/^( *)__device__ (__forceinline__ Vec3f(::Vec3f)?\(\))/\1__host__ __device__ \2/' src/dtypes.cuh && "
+          r"test $(grep -cE '__host__ __device__ __forceinline__ Vec3f(::Vec3f)?\(\)' src/dtypes.cuh) = 2")
 WHEELS = "https://download.pytorch.org/whl/cu128"
 
 
@@ -57,6 +59,7 @@ shaping = with_jobs(
                                                  ("JeffreyXiang/CuMesh", CUMESH, "cumesh"),
                                                  ("JeffreyXiang/FlexGEMM", FLEX, "flex"),
                                                  ("microsoft/TRELLIS.2", TRELLIS, "trellis"))))
+    .run_commands("cd /src/cumesh && " + ZEROED)
     .run_commands(*(f"pip install --no-build-isolation --no-deps /src/{name}"
                     for name in ("raster", "cumesh", "flex", "trellis/o-voxel")),
                   env={"TORCH_CUDA_ARCH_LIST": "8.0;8.6;8.9", "BUILD_TARGET": "cuda", "CUDA_HOME": "/usr/local/cuda", "CC": "gcc",
