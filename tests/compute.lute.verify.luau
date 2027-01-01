@@ -287,6 +287,25 @@ describe("compute", function()
 		expect(chosen(root, "finish", "typo", settings, crate).stderr):toContain "finnish is not a kind of job"
 	end)
 
+	it("says what is wrong with a model's quality before it waits or spends", function()
+		local root = start "quality"
+		fs.writeStringToFile(root .. "/in/crate.png", "picture")
+		local settings = [[{
+			"cap": {},
+			"services": { "desktop": { "python": { "shape": "python" }, "turn": ["python", "WORKER"] } },
+			"jobs": { "shape": { "service": "desktop" } },
+			"content": { "film": { "shape": { "ask": { "detail": 1536, "pixels": 4096 } } } }
+		}]]
+		settings = string.gsub(settings, "WORKER", FIXTURES .. "/worker.py")
+		local function made(more: string)
+			return chosen(root, "shape", "film", settings, `\{"name": "crate", "image": "crate.png"{more}}`).stderr
+		end
+		expect(made ', "detail": 2048'):toContain "`detail` is 1024 or 1536"
+		expect(made ', "pixels": 3000'):toContain "`pixels` is 1024, 2048 or 4096"
+		expect(fs.exists(root .. "/out")):toBe(false)
+		expect(made ""):toBe ""
+	end)
+
 	it("counts every rented service against one cap", function()
 		local root = start "shared"
 		local lines =

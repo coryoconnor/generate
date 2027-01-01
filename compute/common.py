@@ -19,6 +19,12 @@ def unheard(item, models):
     return None if 1 <= item.get("seconds", 0) <= 1000 else "give `seconds`, from 1 to 1000"
 
 
+def unshaped(item):
+    if item.get("detail", 1024) not in (1024, 1536):
+        return "`detail` is 1024 or 1536"
+    return None if item.get("pixels", 2048) in (1024, 2048, 4096) else "`pixels` is 1024, 2048 or 4096"
+
+
 def wrong(kind, item, source, models):
     named = item.get(FILES[kind], [])
     for name in [*(named if isinstance(named, list) else [named]), *filter(None, [item.get("low")])]:
@@ -28,6 +34,8 @@ def wrong(kind, item, source, models):
     if kind not in ("paint", "sound"):
         if not named:
             return f"give `{FILES[kind]}`"
+        if kind == "shape":
+            return unshaped(item)
         if kind == "finish" and not (item.get("metres", 0) > 0 and (item.get("faces") or item.get("low"))):
             return "give `metres`, and `faces` or `low`"
         return "give `steps`" if kind == "reshape" and not item.get("steps") else None

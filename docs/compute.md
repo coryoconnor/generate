@@ -33,7 +33,7 @@ Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names.
 `request.json` holds `items`. A mistake in one is refused before the job waits or spends. Each item has a `name` of letters, digits, `_` or `-`, and:
 
 - `paint`: `prompt`, `seed`, `width`, `height`, optional `references` and `steps` (16).
-- `shape`: `image`, optional `seed` (42), `presimplify` (2,000,000), `full_faces` (200,000) and `faces`.
+- `shape`: `image`, optional `seed` (42), `presimplify` (2,000,000), `full_faces` (200,000), `pixels` (1024, 2048 or 4096; 2048), `detail` (1024 or 1536; 1024), `lossless` (false, which keeps its textures as WebP) and `faces`.
 - `finish`: `full`, `metres`, then `faces` or `low`. Optional `measure` (`height`, else the longest side), `pixels` (1024), `metal` (true) and `reach` (0.03).
 - `reshape`: `model` and `steps`, each with `do`: `scale` (`width`, `height`), `collapse` (`amount`, `start`, `spread`), `bend` (`at`, `degrees`), `cut` (`keep`, `radius`), `recolor` (`pale`, `to`, `grey`, `edge`) or `tint` (`by`, three factors). They run in order.
 - `preview`: `model`, optional `turns` in degrees from its front (`[35]`) and `pixels` (768). `studio` adds a ground and a camera lens, and turns through `[0, 45, 90, 180]`. Set `raw` for a model that `finish` has not placed, whose front is the other way.
@@ -86,6 +86,21 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
 - `services.desktop.turn` is a command prefix that waits for a shared graphics card. `{job}` becomes the kind. A job with `"waits": false` skips it. `turn_folder` is where it runs.
 - `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`. `COMFY_ARGUMENTS` adds options to ComfyUI, such as `--vram-headroom 4 --disable-pinned-memory` to leave memory to other programs. If ComfyUI stops with an access violation while it loads a model, add `--disable-dynamic-vram`, and use `--reserve-vram 4` in place of `--vram-headroom 4`. `COMFY_PORT` moves it from port 8199.
 - A `local.json` beside the settings file adds private fields to a service, such as paths. Keep it out of version control.
+
+### Keep a master, then cut it down
+
+`shape` makes the master: the most detailed model you will have. A film renders it as it is, and `finish` cuts every game version from it, so nothing is lost twice. Keep the master and its derivation where large files go, and give `finish` its `artifactId` so that each game version leads back to it. This content keeps one for film:
+
+```json
+"prop": {
+  "shape": { "ask": { "detail": 1536, "presimplify": 8000000, "full_faces": 1000000, "pixels": 4096, "lossless": true } },
+  "finish": { "ask": { "faces": 8000, "pixels": 1024 } }
+}
+```
+
+A finer master has more small gaps to keep closed, so it needs more triangles when it is cut: a planked crate tore at 5,000 and held at 8,000. Its master was 66 MB, against 8 MB with the usual numbers.
+
+Roblox takes at most 20,000 triangles in one mesh. It makes simpler versions of a mesh for distance by itself when `RenderFidelity` is `Automatic`, so one game version is usually enough. Use `levels` for an engine that needs each one made, or for a separate close-up.
 
 ## Connectors
 
