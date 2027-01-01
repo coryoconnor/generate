@@ -85,7 +85,7 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
 - `size` applies to a rented computer: `gpu`, its price name `rate`, `cores`, `memory_gib`, `minutes`, `start_minutes` (10) and `at_once`.
 - `services.desktop.turn` is a command prefix that waits for a shared graphics card. `{job}` becomes the kind. A job with `"waits": false` skips it. `turn_folder` is where it runs.
 - `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`. `COMFY_ARGUMENTS` adds options to ComfyUI, such as `--vram-headroom 4 --disable-pinned-memory` to leave memory to other programs. If ComfyUI stops with an access violation while it loads a model, add `--disable-dynamic-vram`, and use `--reserve-vram 4` in place of `--vram-headroom 4`. `COMFY_PORT` moves it from port 8199.
-- A `local.json` beside the settings file adds private fields to a service, such as paths. Keep it out of version control.
+- A `local.json` beside the settings file adds private fields to a service, such as paths, and under `store` to a [place](workflows.md#keeping-originals). Keep it out of version control.
 
 ### Keep a master, then cut it down
 

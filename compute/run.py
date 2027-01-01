@@ -15,7 +15,10 @@ def settings_from(path):
     value = json.loads(path.read_text(encoding="utf-8"))
     local = path.with_name("local.json")
     if local.exists():
-        for name, fields in json.loads(local.read_text(encoding="utf-8")).items():
+        private = json.loads(local.read_text(encoding="utf-8"))
+        for name, fields in private.pop("store", {}).items():
+            value.setdefault("store", {}).setdefault(name, {}).update(fields)
+        for name, fields in private.items():
             value["services"].setdefault(name, {}).update(fields)
     return value
 

@@ -149,7 +149,7 @@ local function prepare(config: Config, job: Job): Prepared
 	end
 	local settings = ""
 	if config.reuse then
-		local private = string.gsub(config.settings, "[^/\\]*$", "local.json")
+		local private = string.gsub(config.settings, "[^/\\]+$", "local.json")
 		local found, more = pcall(host.read, private)
 		settings = host.digest(host.read(config.settings) .. if found then more else "")
 	end

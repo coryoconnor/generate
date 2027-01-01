@@ -76,6 +76,18 @@ local function paint(at: World, name: string, change: ((Compute.Job) -> ())?): C
 end
 
 describe("compute library", function()
+	it("reads back a finished job when asked to, until its settings change", function()
+		local at = world("reuse", "desktop")
+		at.config.reuse = true
+		for _ = 1, 2 do
+			assert(Compute.run(at.config, paint(at, "crate")).ok, "the job failed")
+		end
+		expect(#at.runs):toBe(1)
+		fs.writeStringToFile(at.root .. "/local.json", json.serialize { desktop = { blender = "another" } })
+		assert(Compute.run(at.config, paint(at, "crate")).ok, "the job failed")
+		expect(#at.runs):toBe(2)
+	end)
+
 	it("returns a measured artifact and a derivation from either service, by one setting", function()
 		for _, service in { "desktop", "modal" } do
 			local at = world("either-" .. service, service)

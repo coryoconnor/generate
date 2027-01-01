@@ -68,10 +68,8 @@ describe("store", function()
 		local root = "build/store-spec"
 		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
 		local real = host { PYTHONPATH = FIXTURES, PYTHONDONTWRITEBYTECODE = "1", FAKE_VOLUMES = root }
-		real.write(
-			root .. "/settings.json",
-			json.serialize { store = { modal = { volume = "masters" } }, services = {} }
-		)
+		real.write(root .. "/settings.json", json.serialize { store = { modal = { connector = "modal" } }, services = {} })
+		real.write(root .. "/local.json", json.serialize { store = { modal = { volume = "masters" } } })
 		local place = Store.program {
 			command = { "python", "compute/keep.py" },
 			settings = root .. "/settings.json",
@@ -110,7 +108,7 @@ describe("the make command", function()
 				},
 			},
 			jobs = { paint = { service = "desktop", ask = ask }, shape = { service = "desktop", ask = ask } },
-			store = { shelf = { connector = "folder", folder = root .. "/shelf" } },
+			store = { shelf = { connector = "folder" } },
 			workflows = {
 				prop = {
 					steps = { step("paint", { tries = 2, review = "director" }), step("shape", { keep = { "shelf" } }) },
@@ -118,6 +116,7 @@ describe("the make command", function()
 			},
 		}
 		real.write(root .. "/settings.json", OrderedJson.value(settings))
+		real.write(root .. "/local.json", json.serialize { store = { shelf = { folder = root .. "/shelf" } } })
 		fs.createDirectory(root .. "/shelf")
 		local function make(...: string): Compute.Ran
 			local arguments = { "lute", "run", "compute/make.luau", "--made", root .. "/made", ... }

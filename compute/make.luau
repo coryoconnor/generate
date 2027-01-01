@@ -57,7 +57,19 @@ end
 
 local function move(from: string, to: string) fs.move(from, to) end
 
-local function read(path: string): string return fs.readFileToString(path) end
+local function read(path: string): string
+	local bytes = buffer.create(fs.metadata(path).size)
+	local file = fs.open(path, "r")
+	local at, size = 0, buffer.len(bytes)
+	while at < size do
+		local count = fs.readIntoBuffer(file, bytes, at, size - at, at)
+		if count == 0 then break end
+		at += count
+	end
+	fs.close(file)
+	if at < size then error(`only part of {path} could be read`, 0) end
+	return buffer.tostring(bytes)
+end
 
 local function digest(bytes: string): string
 	local hash = crypto.digest(crypto.hash.sha256, bytes)
@@ -90,9 +102,20 @@ end
 
 local function storeOf(settings: { [string]: unknown }, folder: string): Store.Store
 	local places: { [string]: Store.Place } = {}
-	for name, value in Validation.object(settings.store) or {} do
-		local place = Validation.object(value)
-		if place == nil then error(`the place {name} has no settings`, 0) end
+	local merged: { [string]: { [string]: unknown } } = {}
+	local private = string.gsub(settingsPath, "[^/\\]+$", "local.json")
+	for _, store in { settings.store, if fs.exists(private) then decoded(private).store else nil } do
+		for name, value in Validation.object(store) or {} do
+			local fields = Validation.object(value)
+			if fields == nil then error(`the place {name} has no settings`, 0) end
+			local place = merged[name] or {}
+			for field, item in fields do
+				place[field] = item
+			end
+			merged[name] = place
+		end
+	end
+	for name, place in merged do
 		if place.connector == "folder" then
 			local where = place.folder
 			if type(where) ~= "string" then error(`the place {name} names no folder`, 0) end
