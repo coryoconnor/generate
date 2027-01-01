@@ -51,15 +51,12 @@ if not merged.ok then
 	error(`take-upstream: settle the conflicts on {branch}, commit, then run lute run tools/gate.luau`, 0)
 end
 local theirs = trees(fs.readFileToString(POLICY))
-local settled = (
-	string.gsub(
-		theirs,
-		'([%w%.]+)("?%]?) = (%d+)',
-		function(name: string, close: string, value: string)
-			return `{name}{close} = {assert(tonumber(value)) + total(ours, name) - total(base, name)}`
-		end
-	)
-)
+local settled = ""
+for before, name, close, value in string.gmatch(theirs, '([^%w%.]*)([%w%.]+)("?%]?) = (%d+)') do
+	local key = name or ""
+	settled ..= `{before}{name}{close} = {(tonumber(value) or 0) + total(ours, key) - total(base, key)}`
+end
+settled ..= " }"
 if settled ~= theirs then
 	withTrees(settled)
 	run("git", "commit", "-m", "Add this fork's size totals to the new version's", "--", POLICY)
