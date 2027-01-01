@@ -205,6 +205,33 @@ describe("compute", function()
 		picture("crate", { '"unet_name": "picture"', '"images.image0"', '"image": "0_0.ogg"', '"steps": 16' })
 	end)
 
+	it("runs a plain Python script on this computer with its own arguments", function()
+		local root = start "python"
+		fs.writeStringToFile(
+			root .. "/in/draw.py",
+			"import json, pathlib, sys\npathlib.Path(sys.argv[2], 'made', 'seen.json').write_text(json.dumps(sys.argv[1:]))\n"
+		)
+		local item =
+			{ name = "draw", script = "draw.py", folders = { "made" }, arguments = { "--into", "{root}", "--big" } }
+		fs.writeStringToFile(root .. "/in/request.json", json.serialize { items = { item } })
+		local job = { service = "desktop" }
+		fs.writeStringToFile(
+			root .. "/settings.json",
+			json.serialize {
+				cap = {},
+				services = { desktop = { python = { python = "python" } } },
+				jobs = { python = job },
+			}
+		)
+		local pair = ("%s/in=%s/out"):format(root, root)
+		local result =
+			process.run { "python", "-B", "compute/run.py", "python", "--settings", root .. "/settings.json", pair }
+		expect(result.stderr):toBe ""
+		local seen = read(root .. "/out/made/seen.json")
+		expect(string.find(seen, '^%["%-%-into", ".*/out/job", "%-%-big"%]$') ~= nil):toBe(true)
+		expect(read(root .. "/out/receipt.json")):toContain '"made/seen.json"'
+	end)
+
 	it("tries again when the service is busy", function()
 		local root = start "busy"
 		fs.writeStringToFile(root .. "/busy", "")

@@ -79,3 +79,7 @@ modelling = with_jobs(
 
 solving = with_jobs(
     modal.Image.debian_slim(python_version="3.12").pip_install("numpy==2.4.6", "scipy==1.17.1", "scikit-image==0.26.0"))
+
+scripting = with_jobs(
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install("numpy==2.2.6", "scipy==1.15.3", "pillow==12.3.0", "opencv-python-headless==5.1.0.95"))

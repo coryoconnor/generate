@@ -8,7 +8,7 @@ local Json = require "./core/ordered-json"
 local Secret = require "./core/secret"
 local Validation = require "./core/validation"
 
-export type Kind = "paint" | "shape" | "finish" | "reshape" | "preview" | "solid" | "script" | "sound"
+export type Kind = "paint" | "shape" | "finish" | "reshape" | "preview" | "solid" | "script" | "sound" | "python"
 export type Item = { [string]: unknown }
 export type Ran = { ok: boolean, stdout: string, stderr: string }
 export type Host = {
@@ -58,10 +58,11 @@ type Receipt = {
 	made: { [string]: string },
 }
 
-local KINDS = Validation.words "paint shape finish reshape preview solid script sound"
+local KINDS = Validation.words "paint shape finish reshape preview solid script sound python"
 local GLB = "model/gltf-binary"
 local MEDIA_TYPES: { [string]: string } = {
 	png = "image/png",
+	jpg = "image/jpeg",
 	glb = GLB,
 	obj = "model/obj",
 	json = "application/json",

@@ -4,13 +4,13 @@ import pathlib
 import subprocess
 import time
 
-from common import IN_BLENDER, receipt, request_for
+from common import IN_BLENDER, RUNS, receipt, request_for
 
 HERE = pathlib.Path(__file__).resolve().parent
 
 
 def run(kind, job, service, pairs):
-    script = str(HERE / "jobs" / f"{kind}.py")
+    script = str(HERE / "jobs" / f"{RUNS.get(kind, kind)}.py")
     command = [service["blender"], "-b", "--factory-startup", "--python-exit-code", "1", "-P", script, "--"] \
         if kind in IN_BLENDER else [service["python"][kind], script]
     turn = [part.replace("{job}", kind) for part in service.get("turn", [])] if job.get("waits", True) else []

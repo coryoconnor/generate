@@ -13,6 +13,7 @@ Call these jobs through [`Compute.run`](api.md#compute), which checks each resul
 | `preview` | Eevee pictures of a GLB or FBX, and its size and triangles | Blender 4.5 |
 | `solid` | A closed OBJ from a leaky GLB, for sculpting over | Python with NumPy, SciPy and scikit-image |
 | `script` | Whatever your own Blender script writes | Blender 4.5 |
+| `python` | Whatever your own Python script writes | Python with NumPy, SciPy, Pillow and OpenCV |
 | `sound` | A FLAC from a prompt, or a variation of an audio file | ComfyUI and Stable Audio 3 |
 
 ```console
@@ -31,10 +32,10 @@ Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names.
 - `reshape`: `model` and `steps`, each with `do`: `scale` (`width`, `height`), `collapse` (`amount`, `start`, `spread`), `bend` (`at`, `degrees`), `cut` (`keep`, `radius`), `recolor` (`pale`, `to`, `grey`, `edge`) or `tint` (`by`, three factors). They run in order.
 - `preview`: `model`, optional `turns` in degrees from its front (`[35]`) and `pixels` (768). `studio` adds a ground and a camera lens, and turns through `[0, 45, 90, 180]`. Set `raw` for a model that `finish` has not placed, whose front is the other way.
 - `solid`: `model`, optional `voxel` (0.0025), `close` (1) and `thin` (5): voxels to close, and half the thinnest part to keep.
-- `script`: `script`, optional `arguments` and `folders` to create first. `{root}` in an argument becomes the job folder.
+- `script` and `python`: `script`, optional `arguments` and `folders` to create first. `{root}` in an argument becomes the job folder.
 - `sound`: `prompt`, `seed`, `model` (`long` or `short`) and `seconds`, optional `steps` (8). Give `audio` and `vary`, above 0 and at most 1, in place of `seconds` to remake that much of a file. The FLAC is not trimmed or leveled. Items that share a model load it once.
 
-`script` keeps private work private: put your script and the files it reads in `IN`, laid out as in your repository. It runs on a copy, and only the files it writes come back. Nothing about it belongs in this repository.
+`script` and `python` keep private work private: put your script and the files it reads in `IN`, laid out as in your repository. It runs on a copy, and only the files it writes come back. Nothing about it belongs in this repository. A `script` reads its arguments after `--`, as Blender passes them; a `python` script reads them from `sys.argv[1:]`. Put each font and other file it opens in `IN`, because a rented computer has none of yours.
 
 `finish`, `reshape` and `preview` write `<name>.json` with the triangles and the low corner, high corner and size in metres, so two services can be compared.
 
@@ -50,7 +51,7 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
 {
   "cap": { "dollars_a_month": 30 },
   "services": {
-    "desktop": { "python": { "paint": "python", "shape": "python", "solid": "python", "sound": "python" }, "blender": "blender" },
+    "desktop": { "python": { "paint": "python", "shape": "python", "solid": "python", "sound": "python", "python": "python" }, "blender": "blender" },
     "modal": { "volume": "generate-models", "ledger": "~/compute-ledger.jsonl" }
   },
   "jobs": {

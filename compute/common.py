@@ -4,10 +4,11 @@ import pathlib
 import re
 import time
 
-KINDS = ("paint", "shape", "finish", "reshape", "preview", "solid", "script", "sound")
+KINDS = ("paint", "shape", "finish", "reshape", "preview", "solid", "script", "sound", "python")
 IN_BLENDER = ("finish", "reshape", "preview", "script")
 FILES = {"paint": "references", "shape": "image", "finish": "full", "reshape": "model", "preview": "model",
-         "solid": "model", "script": "script", "sound": "audio"}
+         "solid": "model", "script": "script", "sound": "audio", "python": "script"}
+RUNS = {"python": "script"}
 
 
 def unheard(item, models):
