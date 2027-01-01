@@ -6,7 +6,7 @@ local Image = require "../image"
 local Types = require "./types"
 local Validation = require "../core/validation"
 
-type One = { file: Types.File?, problem: string?, retry: boolean?, costMicros: number? }
+type One = { file: Types.File?, problem: string?, retry: boolean? }
 type Make = (option: Types.Option, artifactId: string, locator: string) -> One
 
 local function text(value: unknown, otherwise: string): string
@@ -26,7 +26,7 @@ local function one(config: Types.Config, call: Types.Call, ending: string, make:
 		made = { if result.file then { result.file } else {} },
 		problems = if problem then { problem } else {},
 		seconds = (config.now() - began) / 1e6,
-		costMicros = result.costMicros or 0,
+		costMicros = 0,
 	}
 end
 
@@ -114,59 +114,6 @@ local function recipe(config: Types.Config, blender: Blender.Config): Types.Make
 	}
 end
 
-local function picture(config: Types.Config, provider: Image.ProviderConfig): Types.Maker
-	local function run(call: Types.Call): Types.Reply
-		local ask = call.ask
-		local inputs: { Image.ProviderInput }, parents: { Generate.ParentRef } = {}, {}
-		for index, input in call.inputs do
-			inputs[index] = { role = input.file, bytes = input.bytes }
-			parents[index] = { artifactId = input.artifact.id, artifactDigest = input.artifact.digest }
-		end
-		local parameters: { [string]: string } = {}
-		for key, value in Validation.object(ask.parameters) or {} do
-			parameters[key] = tostring(value)
-		end
-		local width, height = ask.width, ask.height
-		if type(width) ~= "number" or type(height) ~= "number" then return refuse "give `width` and `height`" end
-		local prompt = string.gsub(text(ask.prompt, "{words}"), "{words}", function(): string return call.words end)
-		return one(config, call, "png", function(option: Types.Option, id: string, locator: string): One
-			local paid = 0
-			local counted = table.clone(provider)
-			counted.generate = function(request: Image.ProviderRequest): Image.ProviderReply
-				local reply = provider.generate(request)
-				paid = if type(reply) == "table" and type(reply.costMicros) == "number" then reply.costMicros else 0
-				return reply
-			end
-			local result = Image.provider.run(counted, {
-				artifactId = id,
-				locator = locator,
-				request = {
-					provider = text(ask.provider, ""),
-					model = text(ask.model, ""),
-					prompt = prompt,
-					width = width,
-					height = height,
-					seed = tostring(option.seed),
-					inputs = inputs,
-					parameters = parameters,
-				},
-				parents = parents,
-				attempt = option.number,
-				rights = call.rights,
-			})
-			if not result.ok then
-				return { problem = result.reason, retry = result.stage == "provider", costMicros = paid }
-			end
-			config.write(locator, result.bytes)
-			return {
-				file = { artifact = result.artifact, derivation = result.derivation },
-				costMicros = paid,
-			}
-		end)
-	end
-	return { run = run, single = true, fields = Validation.words "prompt provider model width height parameters seed" }
-end
-
 local function resize(config: Types.Config, image: Image.DeliverConfig): Types.Maker
 	local function run(call: Types.Call): Types.Reply
 		local width, height, input = call.ask.width, call.ask.height, call.inputs[1]
@@ -206,4 +153,4 @@ local function resize(config: Types.Config, image: Image.DeliverConfig): Types.M
 	return { run = run, single = true, fields = Validation.words "width height" }
 end
 
-return { recipe = recipe, picture = picture, resize = resize }
+return { recipe = recipe, resize = resize }

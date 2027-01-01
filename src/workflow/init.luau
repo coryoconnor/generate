@@ -368,6 +368,5 @@ return table.freeze {
 	receipt = Record.receipt,
 	compute = ComputeMakers.makers,
 	recipe = Tools.recipe,
-	picture = Tools.picture,
 	resize = Tools.resize,
 }

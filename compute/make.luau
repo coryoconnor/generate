@@ -153,10 +153,14 @@ end
 
 local function configFor(folder: string): Workflow.Config
 	local host: Compute.Host = { run = run, write = write, read = read, digest = digest, decode = json.deserialize }
-	local blender = "blender"
+	local found: string? = nil
 	for name, service in named "services" do
-		local here = (service.connector or name) == "desktop"
-		if here and type(service.blender) == "string" then blender = service.blender end
+		local own = service.blender
+		if (service.connector or name) ~= "desktop" or type(own) ~= "string" then continue end
+		if found and found ~= own then
+			error("two services on this computer name a different `blender`; name one", 0)
+		end
+		found = own
 	end
 	local makers = Workflow.compute {
 		command = { python, HERE .. "/run.py" },
@@ -183,7 +187,8 @@ local function configFor(folder: string): Workflow.Config
 			fs.move(folder .. "/work.json.new", folder .. "/work.json")
 		end,
 	}
-	makers.recipe = Workflow.recipe(config, { binary = blender, scratch = folder .. "/scratch", host = host })
+	makers.recipe =
+		Workflow.recipe(config, { binary = found or "blender", scratch = folder .. "/scratch", host = host })
 	makers.resize = Workflow.resize(config, { codec = Image.png, digest = digest })
 	return config
 end

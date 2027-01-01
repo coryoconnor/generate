@@ -111,79 +111,59 @@ describe("ready-made makers", function()
 		failsWith(begin(at, { build() }), "AttributeError: no nodes")
 	end)
 
-	it("asks an image provider, then sizes the picture, and records what each came from", function()
+	it("sizes a picture from an earlier step, and records what it came from", function()
 		local at = world()
-		local asked: { Image.ProviderRequest } = {}
-		at.config.makers.picture = Workflow.picture(at.config, {
-			generate = function(request: Image.ProviderRequest): Image.ProviderReply
-				table.insert(asked, request)
-				local function pixel(x: number, y: number): Image.Rgba return { r = x * 7, g = y * 7, b = 9, a = 255 } end
-				return {
-					bytes = Image.png.encodeRgba(32, 32, pixel),
-					mediaType = Image.provider.MEDIA_TYPE,
-					provider = request.provider,
-					model = request.model,
-					costMicros = 900,
+		local function pixel(x: number, y: number): Image.Rgba return { r = x * 7, g = y * 7, b = 9, a = 255 } end
+		local draw = assert(studio().config.makers.draw)
+		at.config.makers.draw = {
+			run = function(call: Workflow.Call): Workflow.Reply
+				local reply = draw.run(call)
+				assert(reply.ok, "the maker failed")
+				local artifact = reply.made[1][1].artifact
+				local bytes = Image.png.encodeRgba(32, 32, pixel)
+				at.files[artifact.locator or ""], artifact.digest = bytes, sha256(bytes)
+				reply.made[1][1].derivation = Generate.derivation {
+					artifactId = artifact.id,
+					artifactDigest = artifact.digest,
+					origin = "original",
+					parents = {},
 				}
+				return reply
 			end,
-			digest = sha256,
-			bounds = { minShortSide = 16, maxLongSide = 64 },
-			tool = "stand-in",
-			toolVersion = "1",
-		})
+		}
 		at.config.makers.resize = Workflow.resize(at.config, { codec = Image.png, digest = sha256 })
-		local ask = { provider = "images", model = "still", width = 32, height = 32, prompt = "{words}, at dusk" }
 		local progress = begin(at, {
-			{ id = "draw", uses = "picture", ask = ask },
+			{ id = "draw", uses = "draw" },
 			{ id = "icon", uses = "resize", ask = { width = 16, height = 16 } },
 		})
 		assert(progress.state == "done", if progress.state == "failed" then progress.reason else progress.state)
-		expect(asked[1].prompt):toBe "a small house, at dusk"
 		local views = Workflow.views(progress.work)
 		local drawn, icon = assert(views[1].chosen), assert(views[2].chosen)
-		expect(drawn.costMicros):toBe(900)
 		expect(icon.files[1].derivation.parents[1].artifactDigest):toBe(drawn.files[1].artifact.digest)
 		local small = Image.png.decode(at.files["made/house/icon-1.png"])
 		assert(small.ok, "the icon did not decode")
 		expect({ small.image.width, small.image.height }):toEqual { 16, 16 }
 	end)
 
-	it("keeps each paid picture when the provider stops half way, and asks again only for the rest", function()
+	it("keeps each model when Blender stops half way, and builds again only the rest", function()
 		local at = world()
-		local calls = 0
-		at.config.makers.picture = Workflow.picture(at.config, {
-			generate = function(request: Image.ProviderRequest): Image.ProviderReply
-				calls += 1
-				if calls == 2 then error("503", 0) end
-				local function pixel(x: number, y: number): Image.Rgba return { r = x, g = y, b = calls, a = 255 } end
-				return {
-					bytes = if calls == 3 then "not a picture" else Image.png.encodeRgba(32, 32, pixel),
-					mediaType = Image.provider.MEDIA_TYPE,
-					provider = request.provider,
-					model = request.model,
-					costMicros = 900,
-				}
-			end,
-			digest = sha256,
-			bounds = { minShortSide = 16, maxLongSide = 64 },
-			tool = "stand-in",
-			toolVersion = "1",
-		})
-		local ask = { provider = "images", model = "still", width = 32, height = 32 }
-		local stopped = begin(at, { { id = "draw", uses = "picture", tries = 3, review = "director", ask = ask } })
-		failsWith(stopped, "503")
+		local good, calls = blender(at), 0
+		local recipe = table.clone(good)
+		recipe.run = function(call: Workflow.Call): Workflow.Reply
+			calls += 1
+			if calls == 2 then return { ok = false, waiting = false, reason = "crashed" } end
+			return good.run(call)
+		end
+		at.config.makers.recipe = recipe
+		local several = build()
+		several.tries = 3
+		local stopped = begin(at, { several })
+		failsWith(stopped, "crashed")
 		expect(#stopped.work.events):toBe(1)
 		local finished = Workflow.advance(at.config, stopped.work)
 		expect(finished.state):toBe "waiting"
 		expect(calls):toBe(4)
-		local cost = 0
-		for _, event in finished.work.events do
-			if event.type == "made" then
-				cost += event.costMicros
-			end
-		end
-		expect(cost):toBe(2700)
-		expect(#Workflow.views(finished.work)[1].candidates):toBe(2)
+		expect(#Workflow.views(finished.work)[1].candidates):toBe(3)
 	end)
 
 	it("finishes each workflow of the quick settings with no stops", function()

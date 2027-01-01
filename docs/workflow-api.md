@@ -17,7 +17,7 @@ The [guide](workflows.md) explains how the steps, reviews and places work togeth
 - `Workflow.encode(work)` and `Workflow.decode(value)` write and check the saved record. A changed history is refused.
 - `Workflow.receipt(work, brief, run)` builds a `Generate.Receipt` from finished work, and raises unless the work was opened with that brief. The first file of the last step that judges nothing takes the semantic ID of the brief.
 - `Workflow.brief(workflow, value, id, words, digest)` turns decoded settings into `{ brief, criteria, rights }`, or returns `nil, reason`. The digest of `criteria` is the rubric fingerprint.
-- `Workflow.recipe(config, blender)` is a maker for [Blender recipes](api.md), `Workflow.picture(config, provider)` for an image provider, and `Workflow.resize(config, image)` for `Image.deliver`. `config` is the `Workflow.Config` that they join.
+- `Workflow.recipe(config, blender)` is a maker for [Blender recipes](api.md) and `Workflow.resize(config, image)` for `Image.deliver`. `config` is the `Workflow.Config` that they join.
 - `Workflow.compute(config)` returns a maker for every [compute job](compute.md), from a `Compute.Config`.
 
 A `Maker` has `run(call)`. Its optional `fields` are the setting names it knows. Its optional `ready(content)` returns what is missing or `nil`, and is asked once, before anything is made. With `single`, it is asked for one version at a time, so each paid one is saved. `run` returns one list of files for each of `call.options`, already written to their locators, and can name unusable ones in `problems`. `Workflow.advance` checks each file against its digest. `config.tell` hears about progress.

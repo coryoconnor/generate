@@ -180,6 +180,16 @@ describe("the make command", function()
 			false,
 			"no-such-blender"
 		)
+		local two = {
+			workflows = settings.workflows,
+			services = { den = settings.services.den, other = { connector = "desktop", blender = "another-blender" } },
+		}
+		real.write(root .. "/two/settings.json", OrderedJson.value(two))
+		expectSays(
+			make("new", "built", "shed", "a shed", "--settings", root .. "/two/settings.json"),
+			false,
+			"a different `blender`"
+		)
 		expectSays(make("new", "prop", "crate", "another"), false, "already there")
 		expectSays(make("approve", "crate", "paint", "2", "--by", "helper"), false, "waits for director")
 		expectSays(make("approve", "crate", "paint", "2"), false, "--by NAME")

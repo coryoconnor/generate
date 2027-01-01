@@ -124,6 +124,6 @@ A `folder` place is a folder on this computer. Its path differs on each one, so 
 
 ## From Luau
 
-[`Workflow`](workflow-api.md#workflow) is the engine without the command. Ready-made makers cover Blender recipes, image providers and resizing. Supply one for another tool, such as Studio or a video model. A maker that needs a person answers `waiting`. The [example](../examples/workflow.luau) runs both ways from one order.
+[`Workflow`](workflow-api.md#workflow) is the engine without the command. Ready-made makers cover Blender recipes and resizing. Supply one for another tool, such as an image provider, Studio or a video model. A maker that needs a person answers `waiting`. The [example](../examples/workflow.luau) runs both ways from one order.
 
 Give the order the `briefFingerprint` of the brief when you open the work, so that each review judges its rubric. `Workflow.receipt` then turns finished work into the [receipt](terms.md) of a brief, with one stage and review for each step, so `Generate.manifest` and Roblox delivery work as usual. Work that nobody approved gives a `produced` receipt, which cannot be delivered. Approve the last step to accept it. The brief decides whether a reviewer must be independent and blind, and each decision must say so.
