@@ -64,7 +64,7 @@ A list of changed files is not a description.
 
 ## Forks
 
-A fork takes in a newer Generate with `lute run tools/take-upstream.luau` on a clean checkout. It merges `upstream/main` into a new branch, runs the gate there and pushes nothing. Merge the branch only when the gate passes.
+A fork takes in a newer Generate with `lute run tools/take-upstream.luau` on a clean checkout. It merges `upstream/main` into a new branch, adds the fork's size totals to the new ones, runs the gate there and pushes nothing. Merge the branch only when the gate passes.
 
 ## Reporting issues
 
