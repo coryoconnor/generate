@@ -18,31 +18,30 @@ local function comments(): { string }
 	}
 end
 
+local pythonReasons: { [string]: { string } } = {
+	["Blender, the model runtimes and the rental SDK are Python"] = {
+		"compute/budget.py",
+		"compute/cloud.py",
+		"compute/common.py",
+		"compute/desktop.py",
+		"compute/images.py",
+		"compute/jobs/bake.py",
+		"compute/jobs/finish.py",
+		"compute/jobs/job.py",
+		"compute/jobs/meshes.py",
+		"compute/jobs/paint.py",
+		"compute/jobs/preview.py",
+		"compute/jobs/shape.py",
+		"compute/rented.py",
+		"compute/run.py",
+	},
+	["Stands in for a Python program that compute starts"] = {
+		"tests/fixtures/compute/modal.py",
+		"tests/fixtures/compute/worker.py",
+	},
+}
 local pythonFiles: { [string]: string } = {}
-for why, paths in
-	{
-		["Blender, the model runtimes and the rental SDK are Python"] = {
-			"compute/budget.py",
-			"compute/cloud.py",
-			"compute/common.py",
-			"compute/desktop.py",
-			"compute/images.py",
-			"compute/jobs/bake.py",
-			"compute/jobs/finish.py",
-			"compute/jobs/job.py",
-			"compute/jobs/meshes.py",
-			"compute/jobs/paint.py",
-			"compute/jobs/preview.py",
-			"compute/jobs/shape.py",
-			"compute/rented.py",
-			"compute/run.py",
-		},
-		["Stands in for a Python program that compute starts"] = {
-			"tests/fixtures/compute/modal.py",
-			"tests/fixtures/compute/worker.py",
-		},
-	}
-do
+for why, paths in pythonReasons do
 	for _, path in paths do
 		pythonFiles[path] = why
 	end
