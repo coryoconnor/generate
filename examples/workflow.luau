@@ -40,6 +40,7 @@ end
 local place: Store.Place = {
 	put = function(name: string, bytes: string) shelf[name] = bytes end,
 	get = function(name: string): string? return shelf[name] end,
+	remove = function(name: string) shelf[name] = nil end,
 }
 local config: Workflow.Config = {
 	folder = "made/barrel",

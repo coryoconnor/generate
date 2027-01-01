@@ -9,6 +9,7 @@ local Compute = require "../src/compute"
 local Generate = require "../src/core"
 local Image = require "../src/image"
 local Json = require "../src/core/ordered-json"
+local Leftovers = require "./leftovers"
 local Store = require "../src/store"
 local Validation = require "../src/core/validation"
 local Workflow = require "../src/workflow"
@@ -24,6 +25,9 @@ local USAGE = [[usage: lute run compute/make.luau <command> [options]
   drop <id> <step> <number> --by NAME             set one aside
   stop <id> --by NAME                             stop here; any other decision goes on
   adopt <id>                                      take the steps that the settings have now
+  list                                            say where all the work stands, and its size
+  files <id>                                      say what each file is for, and where it is
+  tidy <id>                                       say what is no longer needed; --yes removes it
 
   name=value is seed=7, metres=1.2, or a number of one step such as finish.faces=5000
   --settings FILE   the settings (compute/quick.json); later commands remember it
@@ -31,13 +35,15 @@ local USAGE = [[usage: lute run compute/make.luau <command> [options]
   --python PROGRAM  the Python that runs the jobs (python)
   --note TEXT       why
   --independent     the one who decides did not make it
-  --blind           they decided without knowing who or what made it]]
+  --blind           they decided without knowing who or what made it
+  --yes             let tidy remove what it lists
+  --originals       let tidy include kept originals that are no longer used]]
 
 local words: { string }, options: { [string]: string } = {}, {}
 local script = string.gsub(luteProcess.args[1] or "compute/make.luau", "\\", "/")
 local HERE = string.match(script, "^(.*)/[^/]*$") or "."
 local KNOWN = Validation.words "settings made python note by"
-local FLAGS = Validation.words "independent blind"
+local FLAGS = Validation.words "independent blind yes originals"
 local function parse()
 	local index = 2
 	while index <= #luteProcess.args do
@@ -135,7 +141,10 @@ local function store(): Store.Store
 			error(`the place {name} is not a folder, and nothing else keeps files`, 0)
 		end
 		if type(where) ~= "string" then error(`the place {name} names no folder`, 0) end
-		places[name] = Store.folder(home(where), { exists = fs.exists, read = read, write = write, move = move })
+		places[name] = Store.folder(
+			home(where),
+			{ exists = fs.exists, read = read, write = write, move = move, remove = fs.remove }
+		)
 	end
 	return { digest = digest, places = places }
 end
@@ -157,6 +166,7 @@ local function configFor(folder: string): Workflow.Config
 		read = read,
 		write = write,
 		digest = digest,
+		remove = fs.remove,
 		now = function(): number return os.time() * 1e6 end,
 		tell = function(step: string, text: string) print(`{step}: {text}`) end,
 		save = function(work: Workflow.Work)
@@ -230,6 +240,9 @@ end
 
 local function goOn(folder: string, work: Workflow.Work)
 	local progress = Workflow.advance(configFor(folder), work)
+	local scratch = folder .. "/scratch"
+	local needed = progress.state == "failed" or (progress.state == "waiting" and progress.who == "maker")
+	if not needed and fs.exists(scratch) then fs.removeDirectory(scratch, { recursive = true }) end
 	report(progress.work)
 	if progress.state == "failed" then error(`{progress.step} failed: {progress.reason}`, 0) end
 	if progress.state == "waiting" then
@@ -338,23 +351,41 @@ local function decided(folder: string, work: Workflow.Work): Workflow.Work
 	return result
 end
 
+local function stored(folder: string): Workflow.Work
+	local work, invalid = Workflow.decode(decoded(folder .. "/work.json"))
+	return work or error(invalid, 0)
+end
+
+local function tidy(folder: string, work: Workflow.Work): Workflow.Work
+	local apply, originals = options.yes ~= nil, options.originals ~= nil
+	local result, removals, problem = Workflow.tidy(configFor(folder), work, { apply = apply, originals = originals })
+	if result == nil then error(problem, 0) end
+	Leftovers.removals(removals, if originals then {} else Workflow.items(result), apply)
+	return result
+end
+
 local function main()
 	parse()
 	settingsPath, root, python = options.settings or settingsPath, options.made or root, options.python or python
 	local command = words[1]
+	if command == "list" and #words == 1 then return Leftovers.list(root, stored, os.time()) end
 	local id = words[if command == "new" then 3 else 2]
 	if command == nil or id == nil or string.find(id, "^%w[%w_-]*$") == nil then error(USAGE, 0) end
 	local folder = `{root}/{id}`
 	local remembered = folder .. "/settings.txt"
 	if options.settings == nil and command ~= "new" and fs.exists(remembered) then settingsPath = read(remembered) end
 	local lock = folder .. "/busy"
-	if command ~= "show" then
+	local looks = command == "show" or command == "files" or (command == "tidy" and options.yes == nil)
+	if not looks then
 		if not fs.exists(folder) then
 			if command ~= "new" then error(`there is no {id} in {root}`, 0) end
 			fs.createDirectory(folder, { makeParents = true })
 		end
 		local free, held = pcall(fs.open, lock, "x")
-		if not free then error(`{id} is being worked on; if nothing is running, delete {lock}`, 0) end
+		if not free then
+			error(`{id} has been worked on since {read(lock)}; if nothing is running, delete {lock}`, 0)
+		end
+		fs.write(held, os.date "%Y-%m-%d %H:%M")
 		fs.close(held)
 	end
 	local done, problem = pcall(function()
@@ -362,11 +393,14 @@ local function main()
 		if command == "new" then
 			work = begin(folder)
 		else
-			local stored, invalid = Workflow.decode(decoded(folder .. "/work.json"))
-			if stored == nil then error(invalid, 0) end
-			work = stored
+			work = stored(folder)
 		end
 		if command == "show" then return report(work) end
+		if command == "files" then return Leftovers.files(folder, work) end
+		if looks then
+			tidy(folder, work)
+			return
+		end
 		write(remembered, settingsPath)
 		if command == "adopt" then
 			local adopted, unfit = Workflow.adopt(work, workflowNamed(work.workflow.name))
@@ -374,12 +408,14 @@ local function main()
 			briefOf(folder, adopted.workflow)
 			work = adopted
 			configFor(folder).save(work)
+		elseif command == "tidy" then
+			work = tidy(folder, work)
 		elseif command ~= "new" and command ~= "run" then
 			work = decided(folder, work)
 		end
 		goOn(folder, work)
 	end)
-	if command ~= "show" then fs.remove(lock) end
+	if not looks then fs.remove(lock) end
 	if not done then error(problem, 0) end
 end
 

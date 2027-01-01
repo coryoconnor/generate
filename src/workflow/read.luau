@@ -243,7 +243,26 @@ local CERTAINTY: { [string]: Generate.Certainty } = { high = "high", medium = "m
 
 local function event(value: unknown, label: string): Types.Event
 	local raw = object(value, label)
-	local at, step = number(raw.at, `{label} at`), text(raw.step, `{label} step`)
+	local at = number(raw.at, `{label} at`)
+	if raw.type == "logged" then
+		return {
+			type = "logged",
+			at = at,
+			place = text(raw.place, label),
+			name = text(raw.name, label),
+			digest = text(raw.digest, label),
+		}
+	end
+	local step = text(raw.step, `{label} step`)
+	if raw.type == "cleared" then
+		return {
+			type = "cleared",
+			at = at,
+			step = step,
+			number = number(raw.number, label),
+			place = maybe(raw.place, label),
+		}
+	end
 	if raw.type == "kept" then
 		return {
 			type = "kept",

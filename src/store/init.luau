@@ -1,6 +1,10 @@
 --!strict
 
-export type Place = { put: (name: string, bytes: string) -> (), get: (name: string) -> string? }
+export type Place = {
+	put: (name: string, bytes: string) -> (),
+	get: (name: string) -> string?,
+	remove: (name: string) -> (),
+}
 export type Store = { digest: (bytes: string) -> string, places: { [string]: Place } }
 export type Kept = { ok: true, name: string, digest: string } | { ok: false, place: string, reason: string }
 export type Fetched = { ok: true, place: string, bytes: string } | { ok: false, reason: string }
@@ -9,6 +13,7 @@ export type Folder = {
 	read: (path: string) -> string,
 	write: (path: string, bytes: string) -> (),
 	move: (from: string, to: string) -> (),
+	remove: (path: string) -> (),
 }
 
 local function nameFor(label: string, digest: string, extension: string): string
@@ -57,6 +62,19 @@ local function fetch(store: Store, name: string, digest: string, places: { strin
 	return { ok = false, reason = `{name} cannot be fetched ({table.concat(said, "; ")})` }
 end
 
+local function remove(store: Store, name: string, digest: string, where: string): string?
+	local place = store.places[where]
+	if place == nil then return `the settings name no place {where}` end
+	if not safe(name) then return `{name} is not the name of a kept file` end
+	local done, problem = pcall(function()
+		local bytes = place.get(name)
+		if bytes == nil then return end
+		if store.digest(bytes) ~= digest then error(`{name} has other bytes, so it was left alone`, 0) end
+		place.remove(name)
+	end)
+	return if done then nil else tostring(problem)
+end
+
 local function folder(root: string, host: Folder): Place
 	local function reach()
 		if not host.exists(root) then
@@ -71,14 +89,21 @@ local function folder(root: string, host: Folder): Place
 				if host.read(`{root}/{name}.part`) ~= bytes then error("only part of it was written", 0) end
 				host.move(`{root}/{name}.part`, `{root}/{name}`)
 			end)
-			if not saved then error(`{root} could not take {#bytes} bytes; is it full? ({tostring(problem)})`, 0) end
+			if not saved then
+				pcall(host.remove, `{root}/{name}.part`)
+				error(`{root} could not take {#bytes} bytes; is it full? ({tostring(problem)})`, 0)
+			end
 		end,
 		get = function(name: string): string?
 			reach()
 			local path = `{root}/{name}`
 			return if host.exists(path) then host.read(path) else nil
 		end,
+		remove = function(name: string)
+			reach()
+			host.remove(`{root}/{name}`)
+		end,
 	}
 end
 
-return table.freeze { keep = keep, fetch = fetch, folder = folder }
+return table.freeze { keep = keep, fetch = fetch, remove = remove, folder = folder }

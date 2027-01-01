@@ -94,9 +94,31 @@ Generate never decides. It waits, and your own workflow shows the versions and b
 
 ## Keeping originals
 
-A kept file has a name that a person can read and the start of its SHA-256, such as `prop/crate/shape-1-65b0cd492310.glb`, so it is never written over. The record has the whole digest. Every copy is read back and checked. When the work is done, its history goes beside the files. In a host of your own, read large files in one piece with `fs.readIntoBuffer`, as `compute/make.luau` does, because `fs.readFileToString` takes minutes on a synced drive. The store opens only the paths it builds. It never lists or deletes. If a working file is lost, the next step that needs it fetches the kept one. When one copy is damaged, another is used.
+A kept file has a name that a person can read and the start of its SHA-256, such as `prop/crate/shape-1-65b0cd492310.glb`, so it is never written over. The record has the whole digest. Every copy is read back and checked. When the work is done, its history goes beside the files. In a host of your own, read large files in one piece with `fs.readIntoBuffer`, as `compute/make.luau` does, because `fs.readFileToString` takes minutes on a synced drive. The store opens only the paths it builds. It never lists them, and removes one only through `tidy --originals`. If a working file is lost, the next step that needs it fetches the kept one. When one copy is damaged, another is used.
 
-A `folder` place is a folder on this computer. Its path differs on each one, so put it in `local.json` beside the settings, as `{ "store": { "shelf": { "folder": "D:/masters" } } }`, and let the shared settings give only the name and the connector. Create it once: a folder that is missing, such as a drive that is not connected, is an error and is never made again. So is a full one. The work stops there and goes on with `run`, without making anything again. It can be one that a service such as Google Drive syncs. The check reads the local copy, so it does not prove that the upload finished. Such a folder also passes on deletions, so name a second place outside it. A rented computer is never a place: it holds only the models that its jobs read. Another kind of place is a `Store.Place` of your own, from Luau. Versions that were not chosen stay in `made/<id>` until you delete them.
+A `folder` place is a folder on this computer. Its path differs on each one, so put it in `local.json` beside the settings, as `{ "store": { "shelf": { "folder": "D:/masters" } } }`, and let the shared settings give only the name and the connector. Create it once: a folder that is missing, such as a drive that is not connected, is an error and is never made again. So is a full one. The work stops there and goes on with `run`, without making anything again. It can be one that a service such as Google Drive syncs. The check reads the local copy, so it does not prove that the upload finished. Such a folder also passes on deletions, so name a second place outside it. A rented computer is never a place: it holds only the models that its jobs read. Another kind of place is a `Store.Place` of your own, from Luau.
+
+## What is left, and what goes
+
+`files <id>` gives each file one label, worked out from the history and never stored:
+
+| Label | Meaning | `tidy` |
+| --- | --- | --- |
+| `used` | The finished result came from it | Keeps the result. Removes a working copy only after it reads the original back. |
+| `waiting` | A decision or a step is still to come | Refuses to run |
+| `spare` | A good version that was not picked | Removes |
+| `replaced` | Made before a change, so nothing uses it now | Removes |
+| `dropped` | Someone set it aside | Removes |
+| `abandoned` | Its work was stopped | Removes |
+| `removed` | Already gone; the history still describes it | |
+| `unknown` | Generate did not make it | Never touches |
+
+- `tidy <id>` only lists. `--yes` removes what it listed. Work that is still going must finish or be stopped first.
+- Originals in the store stay unless you add `--originals`, and then only those that nothing uses go.
+- A file that changed since it was made stays, and so does a copy whose original is missing or damaged.
+- `list` shows all the work, its size and how long it has been quiet. It marks unfinished work as perhaps abandoned after 30 days. It never stops or removes anything: a person does that with `stop`, then `tidy`.
+- Working copies in `scratch` go by themselves when a step finishes. They stay after a failure, so that `run` does not pay again.
+- The history is never removed. Each place has one copy of it, which replaces the one before. A removed version is made again if a later decision needs it, and that can cost money.
 
 ## From Luau
 

@@ -363,6 +363,9 @@ describe("compute", function()
 		local record = read(root .. "/out/receipt.json")
 		expect(record):toContain '"tool": "midjourney"'
 		expect(string.find(record, "flux-model", 1, true)):toBe(nil)
+		expect(fs.exists(`{root}/inbox/{name}.txt`)):toBe(false)
+		expect(fs.exists(`{root}/inbox/{name}-reference-1.png`)):toBe(false)
+		expect(fs.exists(`{root}/inbox/{name}.png`)):toBe(true)
 		expect(ask("another hut").ok):toBe(false)
 	end)
 

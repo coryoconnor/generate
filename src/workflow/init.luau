@@ -3,12 +3,11 @@
 local Brief = require "./workflow/brief"
 local ComputeMakers = require "./workflow/compute"
 local Generate = require "./core"
-local Json = require "./core/ordered-json"
+local Keep = require "./workflow/keep"
 local Read = require "./workflow/read"
 local Record = require "./workflow/record"
 local Secret = require "./core/secret"
 local State = require "./workflow/state"
-local Store = require "./store"
 local Tools = require "./workflow/tools"
 local Types = require "./workflow/types"
 
@@ -21,12 +20,15 @@ export type Event = Types.Event
 export type Fields = Types.Fields
 export type File = Types.File
 export type Input = Types.Input
+export type Item = Types.Item
 export type Made = Types.Made
 export type Maker = Types.Maker
 export type Option = Types.Option
 export type Order = Types.Order
 export type Progress = Types.Progress
+export type Removal = Types.Removal
 export type Reply = Types.Reply
+export type Standing = Types.Standing
 export type Status = Types.Status
 export type Step = Types.Step
 export type View = Types.View
@@ -57,15 +59,7 @@ local function decode(value: unknown): (Types.Work?, string)
 	return nil, tostring(result)
 end
 
-local function encode(work: Types.Work): string
-	return Json.value {
-		schemaVersion = work.schemaVersion,
-		workflow = work.workflow,
-		order = work.order,
-		events = work.events,
-		fingerprint = Generate.fingerprint(work),
-	} .. "\n"
-end
+local encode, with, basename, bytesOf = Keep.encode, Keep.with, Keep.basename, Keep.bytesOf
 
 local function fits(workflow: Types.Workflow, order: Types.Order): string?
 	for name in order.ask or {} do
@@ -93,12 +87,6 @@ local function adopt(work: Types.Work, workflow: Types.Workflow): (Types.Work?, 
 	local problem = fits(workflow, work.order)
 	if problem then return nil, problem end
 	return { schemaVersion = work.schemaVersion, workflow = workflow, order = work.order, events = work.events }, ""
-end
-
-local function with(work: Types.Work, event: Types.Event): Types.Work
-	local events = table.clone(work.events)
-	table.insert(events, Read.event(event, "the event"))
-	return { schemaVersion = work.schemaVersion, workflow = work.workflow, order = work.order, events = events }
 end
 
 local function unknownField(config: Types.Config, step: Types.Step, ask: Types.Fields): string?
@@ -141,36 +129,6 @@ local function lacking(config: Types.Config, work: Types.Work): (string, string?
 		if problem then return step.id, problem end
 	end
 	return "", nil
-end
-
-local function extension(path: string): string return string.match(path, "%.(%w+)$") or "bin" end
-
-local function basename(file: Types.File): string
-	return string.match(file.artifact.locator or "", "([^/\\]+)$") or file.artifact.id
-end
-
-local function bytesOf(config: Types.Config, work: Types.Work, made: Types.Made, order: number): string
-	local file = made.files[order]
-	local artifact = file.artifact
-	local locator = artifact.locator or ""
-	local problem = `{locator} cannot be read`
-	for _, path in { locator, `{config.folder}/{basename(file)}` } do
-		local found, bytes = pcall(config.read, path)
-		if found and config.digest(bytes) == artifact.digest then return bytes end
-		if found then problem = `{path} changed after it was made` end
-	end
-	local said = ""
-	for _, event in work.events do
-		if event.type ~= "kept" or event.step ~= made.step or event.number ~= made.number then continue end
-		if config.store == nil then continue end
-		local fetched = Store.fetch(config.store, event.names[order], artifact.digest, { event.place })
-		if fetched.ok then
-			config.write(locator, fetched.bytes)
-			return fetched.bytes
-		end
-		said ..= "; " .. fetched.reason
-	end
-	error(problem .. said, 0)
 end
 
 local function viewOf(work: Types.Work, id: string): Types.View?
@@ -245,50 +203,6 @@ local function decide(config: Types.Config, work: Types.Work, decision: Types.De
 	return result, ""
 end
 
-local function unkept(work: Types.Work, view: Types.View): (Types.Made?, string)
-	local chosen = view.chosen
-	if chosen == nil then return nil, "" end
-	for _, place in view.step.keep do
-		local already = false
-		for _, event in work.events do
-			if event.type == "kept" and event.step == chosen.step and event.number == chosen.number then
-				already = already or event.place == place
-			end
-		end
-		if not already then return chosen, place end
-	end
-	return nil, ""
-end
-
-local function keepOne(config: Types.Config, bytes: string, label: string, ending: string, place: string): string
-	local store = config.store
-	if store == nil then error("no store is set up", 0) end
-	local kept = Store.keep(store, bytes, label, ending, { place })
-	if not kept.ok then error(`{kept.place}: {kept.reason}`, 0) end
-	return kept.name
-end
-
-local function keep(config: Types.Config, work: Types.Work, made: Types.Made, place: string): { string }
-	local names: { string } = {}
-	for order, file in made.files do
-		local bytes, name = bytesOf(config, work, made, order), basename(file)
-		local label = `{work.workflow.name}/{work.order.id}/{string.match(name, "^(.*)%.%w+$") or name}`
-		names[order] = keepOne(config, bytes, label, extension(name), place)
-	end
-	return names
-end
-
-local function keepHistory(config: Types.Config, work: Types.Work)
-	local done: { [string]: boolean } = {}
-	for _, step in work.workflow.steps do
-		for _, place in step.keep do
-			if done[place] then continue end
-			done[place] = true
-			keepOne(config, encode(work), `{work.workflow.name}/{work.order.id}/history`, "json", place)
-		end
-	end
-end
-
 local function call(config: Types.Config, work: Types.Work, view: Types.View): Types.Call
 	local step, number = view.step, 0
 	for _, event in work.events do
@@ -351,6 +265,11 @@ local function advance(config: Types.Config, given: Types.Work): Types.Progress
 	local function failed(step: string, reason: unknown): Types.Progress
 		return { state = "failed", work = work, step = step, reason = tostring(reason) }
 	end
+	local function ended(state: "done" | "stopped"): Types.Progress
+		local done, result = pcall(Keep.history, config, work)
+		if not done then return failed(work.workflow.steps[#work.workflow.steps].id, result) end
+		return { state = state, work = result }
+	end
 	local function waiting(step: string, who: string, reason: string): Types.Progress
 		return { state = "waiting", work = work, step = step, who = who, reason = reason }
 	end
@@ -390,14 +309,14 @@ local function advance(config: Types.Config, given: Types.Work): Types.Progress
 		return nil
 	end
 	while true do
-		if State.stopped(work) then return { state = "stopped", work = work } end
+		if State.stopped(work) then return ended "stopped" end
 		local byStatus: { [string]: Types.View } = {}
 		local kept = false
 		for _, view in State.views(work) do
 			byStatus[view.status] = byStatus[view.status] or view
-			local made, place = unkept(work, view)
+			local made, place = Keep.unkept(work, view)
 			if made and not kept then
-				local done, names = pcall(keep, config, work, made, place)
+				local done, names = pcall(Keep.keep, config, work, made, place)
 				if not done then return failed(view.step.id, names) end
 				record {
 					type = "kept",
@@ -418,8 +337,8 @@ local function advance(config: Types.Config, given: Types.Work): Types.Progress
 			if lacks then return failed(step, lacks) end
 		end
 		if toMake then
-			local ended = make(toMake)
-			if ended then return ended end
+			local halted = make(toMake)
+			if halted then return halted end
 		elseif toReview then
 			local step = toReview.step
 			local who = step.review or "anyone"
@@ -429,9 +348,7 @@ local function advance(config: Types.Config, given: Types.Work): Types.Progress
 			local why = stuck.problem or "every version was set aside"
 			return failed(step.id, `{why}; use again or change on {step.judges or step.id}`)
 		else
-			local done, problem = pcall(keepHistory, config, work)
-			if not done then return failed(work.workflow.steps[#work.workflow.steps].id, problem) end
-			return { state = "done", work = work }
+			return ended "done"
 		end
 	end
 end
@@ -443,6 +360,8 @@ return table.freeze {
 	advance = advance,
 	decide = decide,
 	views = State.views,
+	items = Keep.items,
+	tidy = Keep.tidy,
 	encode = encode,
 	decode = decode,
 	brief = brief,

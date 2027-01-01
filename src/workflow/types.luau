@@ -74,7 +74,12 @@ export type Decided = {
 	certainty: Generate.Certainty,
 }
 export type Kept = { type: "kept", at: number, step: string, number: number, place: string, names: { string } }
-export type Event = Made | Decided | Kept
+export type Cleared = { type: "cleared", at: number, step: string, number: number, place: string? }
+export type Logged = { type: "logged", at: number, place: string, name: string, digest: string }
+export type Event = Made | Decided | Kept | Cleared | Logged
+export type Standing = "used" | "waiting" | "spare" | "replaced" | "dropped" | "abandoned" | "removed"
+export type Item = { made: Made, standing: Standing, places: { string } }
+export type Removal = { path: string, place: string?, why: string, bytes: number, problem: string? }
 export type Work = { schemaVersion: number, workflow: Workflow, order: Order, events: { Event } }
 export type Status = "blocked" | "make" | "review" | "stuck" | "done"
 export type View = {
@@ -125,6 +130,7 @@ export type Config = {
 	now: () -> number,
 	tell: ((step: string, text: string) -> ())?,
 	save: (work: Work) -> (),
+	remove: ((path: string) -> ())?,
 }
 export type Progress =
 	{ state: "done" | "stopped", work: Work }

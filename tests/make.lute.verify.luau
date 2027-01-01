@@ -23,6 +23,7 @@ describe("store", function()
 			return {
 				put = function(name: string, bytes: string) files[name] = bytes end,
 				get = function(name: string): string? return files[name] end,
+				remove = function(name: string) files[name] = nil end,
 			}
 		end
 		local store: Store.Store = { digest = sha256, places = { one = place(one), two = place(two) } }
@@ -34,6 +35,11 @@ describe("store", function()
 		local over = Store.keep(store, "bytes", "prop/crate/shape-1", "glb", { "one" })
 		assert(not over.ok and string.find(over.reason, "other bytes", 1, true), "a damaged copy was accepted")
 		expect(one[kept.name]):toBe "damaged"
+		expect(Store.remove(store, kept.name, kept.digest, "one") ~= nil):toBe(true)
+		expect(one[kept.name]):toBe "damaged"
+		expect(Store.remove(store, kept.name, kept.digest, "two")):toBe(nil)
+		expect(two[kept.name]):toBe(nil)
+		expect(Store.remove(store, "../settings.json", kept.digest, "one") ~= nil):toBe(true)
 		expect(Store.keep(store, "bytes", "prop/crate/shape-1", "glb", { "three" }).ok):toBe(false)
 		expect(Store.keep(store, "bytes", "prop/crate/shape-1", "glb", {}).ok):toBe(false)
 		expect(Store.fetch(store, "../settings.json", kept.digest, { "one" }).ok):toBe(false)
@@ -49,6 +55,7 @@ describe("store", function()
 			move = function(from: string, to: string)
 				files[to], files[from] = files[from], nil
 			end,
+			remove = function(path: string) files[path] = nil end,
 		})
 		local store: Store.Store = { digest = sha256, places = { drive = place } }
 		local function keep(): Store.Kept return Store.keep(store, "a master", "crate", "glb", { "drive" }) end
@@ -58,6 +65,7 @@ describe("store", function()
 		there, room = true, 3
 		local full = keep()
 		assert(not full.ok and string.find(full.reason, "is it full", 1, true), "a cut-off file was accepted")
+		expect(next(files)):toBe(nil)
 		room = 100
 		local kept = keep()
 		assert(kept.ok, if kept.ok then "" else kept.reason)
@@ -169,7 +177,10 @@ describe("the make command", function()
 		expectSays(make("approve", "crate", "paint", "2", "--by", "helper"), false, "waits for director")
 		expectSays(make("approve", "crate", "paint", "2"), false, "--by NAME")
 		expectSays(make("show", "crate"), true, "paint: review")
-		expectSays(make("approve", "crate", "paint", "2", "--by", "director"), true, "done")
+		expectSays(make("tidy", "crate", "--yes"), false, "still going")
+		fs.removeDirectory(root .. "/shelf", { recursive = true })
+		expectSays(make("approve", "crate", "paint", "2", "--by", "director"), false, "shelf is not there")
+		fs.createDirectory(root .. "/shelf")
 		local saved = json.deserialize(fs.readFileToString(root .. "/made/crate/work.json"))
 		local before = assert(Workflow.decode(saved))
 		local lost = { schemaVersion = 1, workflow = before.workflow, order = before.order, events = {} }
@@ -179,6 +190,7 @@ describe("the make command", function()
 		real.write(FAIL, "stop")
 		expectSays(make("run", "crate"), true, "done")
 		fs.remove(FAIL)
+		expect(fs.exists(root .. "/made/crate/scratch")):toBe(false)
 		expectSays(make("show", "crate"), true, "*1  build/make-spec/made/crate/shape-1.glb")
 		local models, histories = 0, 0
 		for _, entry in fs.listDirectory(root .. "/shelf/prop/crate") do
@@ -187,6 +199,17 @@ describe("the make command", function()
 		end
 		expect(models):toBe(1)
 		expect(histories >= 1):toBe(true)
+		real.write(root .. "/made/crate/mine.txt", "mine")
+		expectSays(make("files", "crate"), true, "unknown  mine.txt")
+		expectSays(make("files", "crate"), true, "spare  paint-1.glb")
+		expectSays(make "list", true, "crate: done, today")
+		expectSays(make "list", true, "box: stopped, today")
+		expectSays(make("tidy", "crate"), true, "nothing is removed yet")
+		expect(fs.exists(root .. "/made/crate/paint-1.glb")):toBe(true)
+		expectSays(make("tidy", "crate", "--yes"), true, "removed")
+		expect(fs.exists(root .. "/made/crate/paint-1.glb")):toBe(false)
+		expect(fs.exists(root .. "/made/crate/shape-1.glb")):toBe(true)
+		expect(fs.exists(root .. "/made/crate/mine.txt")):toBe(true)
 		expect(fs.exists(root .. "/made/crate/busy")):toBe(false)
 	end)
 end)
