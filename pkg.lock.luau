@@ -2,14 +2,14 @@ return {
   version = 5,
   dependencies = {},
   devDependencies = {
-    verify = "verify@v0.35.0",
+    verify = "verify@72164b8599d87f86c85be6c6168827f2ffa2a8f8",
   },
   packages = {
-    ["verify@v0.35.0"] = {
-      installPath = "@pkg/verify--github-9b95307317cbb8ffea90a54d89adef426bcfff213e68a31456b46de292b7e2b6@c657986df9186235958a15d2abb0620fba605ae7b053625cc653cb51adcd6aae/.",
+    ["verify@72164b8599d87f86c85be6c6168827f2ffa2a8f8"] = {
+      installPath = "@pkg/verify--github-a7cc6ae7b6595b9f4120d4b2e78306270700dcaf371495570f9e7f9a21254ee0@b0c94b24b807374271396bb585986388ccc7a7ef0ed88d8c2a0ce62999107ae7/.",
       name = "verify",
-      rev = "v0.35.0",
-      source = "https://github.com/voidmeld/verify",
+      rev = "72164b8599d87f86c85be6c6168827f2ffa2a8f8",
+      source = "https://github.com/coryoconnor/verify",
       sourceKind = "github",
       dependencies = {},
     },
