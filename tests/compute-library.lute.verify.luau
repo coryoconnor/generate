@@ -5,6 +5,7 @@ local json = require "@std/json"
 local Briefs = require "./fixtures/briefs"
 local Compute = require "../src/compute"
 local Generate = require "../src/core"
+local Package = require "../pkg"
 local Test = require "./harness"
 local host = require "./fixtures/compute/host"
 local sha256 = require "./fixtures/sha256"
@@ -87,6 +88,31 @@ describe("compute library", function()
 			})
 			expect(result.undeclared):toEqual { "command.txt", "made.txt" }
 		end
+	end)
+
+	it("runs from a copy that holds only the packaged files", function()
+		local at = world("packaged", "desktop")
+		local copy = at.root .. "/installed"
+		for _, pattern in Package.package.files do
+			local folder = string.match(pattern, "^(%w+)/%*%*$")
+			local file = string.match(pattern, "^/([%w%.]+)$")
+			if folder == "compute" then
+				for _, entry in fs.listDirectory "compute" do
+					if entry.type == "file" then
+						at.config.host.write(
+							`{copy}/compute/{entry.name}`,
+							fs.readFileToString("compute/" .. entry.name)
+						)
+					end
+				end
+			elseif file then
+				at.config.host.write(`{copy}/{file}`, fs.readFileToString(file))
+			end
+		end
+		at.config.command = { "python", copy .. "/compute/run.py" }
+		local result = Compute.run(at.config, paint(at, "crate"))
+		assert(result.ok, if result.ok then "" else result.reason)
+		expectShape(result.made[1].derivation, { invocation = { toolVersion = Package.package.version } })
 	end)
 
 	it("joins each job to the one before it, so a model leads back to its words", function()

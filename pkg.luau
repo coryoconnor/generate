@@ -10,6 +10,7 @@ return {
 			"compute/**",
 			"/.agents/skills/generate/**",
 			"/README.md",
+			"/pkg.luau",
 			"/CHANGELOG.md",
 			"/LICENSE",
 			"/PROVENANCE.md",
