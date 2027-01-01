@@ -10,15 +10,6 @@ export type Folder = {
 	write: (path: string, bytes: string) -> (),
 	move: (from: string, to: string) -> (),
 }
-export type Program = {
-	command: { string },
-	settings: string,
-	place: string,
-	scratch: string,
-	run: (arguments: { string }) -> { ok: boolean, stdout: string, stderr: string },
-	read: (path: string) -> string,
-	write: (path: string, bytes: string) -> (),
-}
 
 local function nameFor(label: string, digest: string, extension: string): string
 	return `{label}-{string.sub(digest, 1, 12)}.{extension}`
@@ -90,28 +81,4 @@ local function folder(root: string, host: Folder): Place
 	}
 end
 
-local function program(config: Program): Place
-	local function start(verb: string, name: string, path: string): string
-		local arguments = table.clone(config.command)
-		for _, word in { verb, "--settings", config.settings, config.place, name, path } do
-			table.insert(arguments, word)
-		end
-		local ran = config.run(arguments)
-		if not ran.ok then error(string.sub(if ran.stderr ~= "" then ran.stderr else ran.stdout, -600), 0) end
-		return ran.stdout
-	end
-	return {
-		put = function(name: string, bytes: string)
-			local path = `{config.scratch}/put-{string.gsub(name, "/", "-")}`
-			config.write(path, bytes)
-			start("put", name, path)
-		end,
-		get = function(name: string): string?
-			local path = `{config.scratch}/get-{string.gsub(name, "/", "-")}`
-			if string.find(start("get", name, path), "absent", 1, true) then return nil end
-			return config.read(path)
-		end,
-	}
-end
-
-return table.freeze { keep = keep, fetch = fetch, folder = folder, program = program }
+return table.freeze { keep = keep, fetch = fetch, folder = folder }

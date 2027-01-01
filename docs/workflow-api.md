@@ -28,6 +28,6 @@ Public types ([src/workflow/init.luau](../src/workflow/init.luau)): `Workflow.Ac
 
 - `Store.keep(store, bytes, label, extension, places)` writes the file to every place that lacks it, reads each copy back, and returns `{ ok, name, digest }` or `{ ok = false, place, reason }`. It never writes over a file.
 - `Store.fetch(store, name, digest, places)` returns the first copy whose bytes match the digest.
-- `Store.folder(root, host)` is a place on this computer. `Store.program(config)` is a place that `compute/keep.py` reaches, such as a Modal volume.
+- `Store.folder(root, host)` is a place on this computer.
 
-Public types ([src/store/init.luau](../src/store/init.luau)): `Store.Fetched`, `Store.Folder`, `Store.Kept`, `Store.Place`, `Store.Program`, `Store.Store`.
+Public types ([src/store/init.luau](../src/store/init.luau)): `Store.Fetched`, `Store.Folder`, `Store.Kept`, `Store.Place`, `Store.Store`.

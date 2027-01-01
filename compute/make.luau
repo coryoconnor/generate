@@ -127,24 +127,15 @@ local function named(part: string): { [string]: { [string]: unknown } }
 	return merged
 end
 
-local function storeOf(folder: string): Store.Store
+local function store(): Store.Store
 	local places: { [string]: Store.Place } = {}
 	for name, place in named "store" do
-		if place.connector == "folder" then
-			local where = place.folder
-			if type(where) ~= "string" then error(`the place {name} names no folder`, 0) end
-			places[name] = Store.folder(home(where), { exists = fs.exists, read = read, write = write, move = move })
-		else
-			places[name] = Store.program {
-				command = { python, HERE .. "/keep.py" },
-				settings = settingsPath,
-				place = name,
-				scratch = folder .. "/scratch",
-				run = run,
-				read = read,
-				write = write,
-			}
+		local where = place.folder
+		if place.connector ~= "folder" then
+			error(`the place {name} is not a folder, and nothing else keeps files`, 0)
 		end
+		if type(where) ~= "string" then error(`the place {name} names no folder`, 0) end
+		places[name] = Store.folder(home(where), { exists = fs.exists, read = read, write = write, move = move })
 	end
 	return { digest = digest, places = places }
 end
@@ -162,7 +153,7 @@ local function configFor(folder: string): Workflow.Config
 	local config: Workflow.Config = {
 		folder = folder,
 		makers = makers,
-		store = storeOf(folder),
+		store = store(),
 		read = read,
 		write = write,
 		digest = digest,

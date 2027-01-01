@@ -18,34 +18,14 @@ class exception:
     class ResourceExhaustedError(Exception):
         pass
 
-    class NotFoundError(Exception):
-        pass
-
 
 class Volume:
     @staticmethod
     def from_name(name, create_if_missing=False):
-        volume = Volume()
-        volume.root = pathlib.Path(os.environ.get("FAKE_VOLUMES", "build"), name)
-        return volume
+        return Volume()
 
     def read_only(self):
         return self
-
-    def batch_upload(self):
-        return contextlib.nullcontext(self)
-
-    def put_file(self, path, name):
-        kept = self.root / name.lstrip("/")
-        if kept.exists():
-            raise FileExistsError(name)
-        kept.parent.mkdir(parents=True, exist_ok=True)
-        kept.write_bytes(pathlib.Path(path).read_bytes())
-
-    def read_file(self, name):
-        if not (self.root / name).exists():
-            raise exception.NotFoundError(name)
-        yield (self.root / name).read_bytes()
 
 
 class Busy(contextlib.nullcontext):

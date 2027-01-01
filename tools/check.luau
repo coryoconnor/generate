@@ -42,7 +42,6 @@ local pythonReasons: { [string]: { string } } = {
 	["Calls the Modal SDK, which is Python"] = {
 		"compute/connect_modal.py",
 		"compute/images.py",
-		"compute/keep_modal.py",
 		"compute/rented.py",
 	},
 	["Runs in one process with the Modal SDK, so the cap is reserved before a job opens"] = {
@@ -51,7 +50,6 @@ local pythonReasons: { [string]: { string } } = {
 		"compute/common.py",
 		"compute/connect_desktop.py",
 		"compute/connect_hand.py",
-		"compute/keep.py",
 		"compute/run.py",
 		"compute/tools.py",
 	},

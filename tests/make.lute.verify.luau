@@ -63,33 +63,6 @@ describe("store", function()
 		assert(kept.ok, if kept.ok then "" else kept.reason)
 		expect(files["drive/" .. kept.name]):toBe "a master"
 	end)
-
-	it("keeps and fetches through the program for a rented place", function()
-		local root = "build/store-spec"
-		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
-		local real = host { PYTHONPATH = FIXTURES, PYTHONDONTWRITEBYTECODE = "1", FAKE_VOLUMES = root }
-		real.write(
-			root .. "/settings.json",
-			json.serialize { store = { modal = { connector = "modal" } }, services = {} }
-		)
-		real.write(root .. "/local.json", json.serialize { store = { modal = { volume = "masters" } } })
-		local place = Store.program {
-			command = { "python", "compute/keep.py" },
-			settings = root .. "/settings.json",
-			place = "modal",
-			scratch = root .. "/scratch",
-			run = real.run,
-			read = real.read,
-			write = real.write,
-		}
-		local store: Store.Store = { digest = sha256, places = { modal = place } }
-		local kept = Store.keep(store, "a master", "prop/crate/shape-1", "glb", { "modal" })
-		assert(kept.ok, if kept.ok then "" else kept.reason)
-		expect(fs.readFileToString(`{root}/masters/{kept.name}`)):toBe "a master"
-		expect(Store.keep(store, "a master", "prop/crate/shape-1", "glb", { "modal" }).ok):toBe(true)
-		local fetched = Store.fetch(store, kept.name, kept.digest, { "modal" })
-		assert(fetched.ok and fetched.bytes == "a master", "it did not come back")
-	end)
 end)
 
 describe("the make command", function()
@@ -184,6 +157,14 @@ describe("the make command", function()
 		expectSays(make("adopt", "box"), false, "needs a review of more")
 		expectSays(make("show", "box"), true, "shape: done")
 		expectSays(make("stop", "box", "--by", "director"), true, "stopped")
+		local rented = table.clone(settings)
+		rented.store = { shelf = { connector = "modal" } }
+		real.write(root .. "/rented/settings.json", OrderedJson.value(rented))
+		expectSays(
+			make("new", "prop", "far", "a crate", "--settings", root .. "/rented/settings.json"),
+			false,
+			"the place shelf is not a folder"
+		)
 		expectSays(make("new", "prop", "crate", "another"), false, "already there")
 		expectSays(make("approve", "crate", "paint", "2", "--by", "helper"), false, "waits for director")
 		expectSays(make("approve", "crate", "paint", "2"), false, "--by NAME")
