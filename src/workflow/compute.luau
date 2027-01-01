@@ -151,9 +151,6 @@ local function runner(config: Compute.Config, kind: Compute.Kind): (call: Types.
 				problems[index] = `{output.file}: {result.unusable[output.file] or "it was not made"}`
 			end
 		end
-		for index in problems do
-			made[index] = {}
-		end
 		return {
 			ok = true,
 			made = made,

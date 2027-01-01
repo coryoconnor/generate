@@ -74,6 +74,7 @@ local function studio(): Studio
 				},
 			},
 		},
+		exists = function(path: string): boolean return files[path] ~= nil end,
 		read = function(path: string): string return files[path] or error(path .. " is missing", 0) end,
 		write = function(path: string, bytes: string) files[path] = bytes end,
 		remove = function(path: string) files[path] = nil end,

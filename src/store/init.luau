@@ -62,7 +62,7 @@ local function fetch(store: Store, name: string, digest: string, places: { strin
 	return { ok = false, reason = `{name} cannot be fetched ({table.concat(said, "; ")})` }
 end
 
-local function remove(store: Store, name: string, digest: string, where: string): string?
+local function remove(store: Store, name: string, digest: string, where: string, preview: boolean?): string?
 	local place = store.places[where]
 	if place == nil then return `the settings name no place {where}` end
 	if not safe(name) then return `{name} is not the name of a kept file` end
@@ -70,7 +70,7 @@ local function remove(store: Store, name: string, digest: string, where: string)
 		local bytes = place.get(name)
 		if bytes == nil then return end
 		if store.digest(bytes) ~= digest then error(`{name} has other bytes, so it was left alone`, 0) end
-		place.remove(name)
+		if not preview then place.remove(name) end
 	end)
 	return if done then nil else tostring(problem)
 end

@@ -24,8 +24,12 @@ local function files(folder: string, work: Workflow.Work)
 	for _, item in Workflow.items(work) do
 		for _, file in item.made.files do
 			local artifact = file.artifact
-			local name = string.match(artifact.locator or "", "([^/\\]+)$") or artifact.id
-			known[name] = true
+			local locator = artifact.locator or ""
+			local inside = string.sub(locator, 1, #folder + 1) == folder .. "/"
+			local name = if inside
+				then string.sub(locator, #folder + 2)
+				else string.match(locator, "([^/\\]+)$") or artifact.id
+			known[string.match(name, "^[^/]+") or name] = true
 			local where = table.clone(item.places)
 			if fs.exists(`{folder}/{name}`) then table.insert(where, 1, "here") end
 			local at = if #where > 0 then table.concat(where, ", ") else "nowhere"
@@ -40,14 +44,22 @@ local function files(folder: string, work: Workflow.Work)
 end
 
 local function standing(work: Workflow.Work, now: number): string
-	local last, stopped = 0, false
+	local last, stopped = 0, Workflow.stopped(work)
 	for _, event in work.events do
 		if event.type == "made" or event.type == "decided" then last = math.max(last, event.at) end
-		if event.type == "decided" and event.action ~= "drop" then stopped = event.action == "stop" end
 	end
 	local unfinished: string? = nil
+	local places: { [Workflow.Made]: { string } } = {}
+	for _, item in Workflow.items(work) do
+		places[item.made] = item.places
+	end
 	for _, view in Workflow.views(work) do
-		if view.status == "done" or unfinished or stopped then continue end
+		if unfinished or stopped then continue end
+		for _, place in view.step.keep do
+			if view.chosen == nil or table.find(places[view.chosen] or {}, place) then continue end
+			unfinished = `the original of {view.step.id} is not in {place} yet`
+		end
+		if view.status == "done" then continue end
 		unfinished = `unfinished at {view.step.id}`
 		if view.status == "review" then unfinished = `waiting for {view.step.review or "anyone"} at {view.step.id}` end
 	end

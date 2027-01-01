@@ -75,7 +75,7 @@ local function view(work: Types.Work, step: Types.Step, inputs: { Types.Made }):
 		if event.key == key then
 			tried += 1
 			problem = event.problem or problem
-			if missing then
+			if missing and not event.problem then
 				cleared += 1
 			else
 				left += 1
@@ -160,4 +160,11 @@ local function stopped(work: Types.Work): boolean
 	return last
 end
 
-return { views = views, stopped = stopped, held = held, lost = lost }
+local function complete(work: Types.Work): boolean
+	for _, each in views(work) do
+		if each.status ~= "done" then return false end
+	end
+	return true
+end
+
+return { views = views, complete = complete, stopped = stopped, held = held, lost = lost }

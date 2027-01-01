@@ -114,7 +114,7 @@ Roblox takes at most 20,000 triangles in one mesh. It makes simpler versions of 
 
 A connector is one file, `compute/connect_<name>.py`, with `run(work, pairs)`, and optional `missing(work)`, which lists what has to be installed or set first. `run.py <kind> --ready` prints that list and runs nothing. One for another rental service gives `cloud.run` a way to ask its prices and what it has billed this month, and a way to open it and send one command with its files. The cap, the ledger, parallel jobs and records are shared. A connector of your own can sit in any folder on `PYTHONPATH`.
 
-`hand` exists for Midjourney, whose rules forbid automation. The first run writes a text file for each item in `inbox`, with the prompt to paste, and copies of its reference pictures. The result has the stage `wait`. Make the picture, save it under the PNG name in that text file, and run the same job again to take it in. A changed prompt or reference asks for a new picture.
+`hand` exists for Midjourney, whose rules forbid automation. The first run writes a text file for each item in `inbox`, with the prompt to paste, and copies of its reference pictures. The result has the stage `wait`. If you change or stop the work instead, delete those files yourself. Make the picture, save it under the PNG name in that text file, and run the same job again to take it in. A changed prompt or reference asks for a new picture.
 
 ## Spending
 

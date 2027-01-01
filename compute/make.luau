@@ -176,6 +176,7 @@ local function configFor(folder: string): Workflow.Config
 		read = read,
 		write = write,
 		digest = digest,
+		exists = fs.exists,
 		remove = fs.remove,
 		now = function(): number return os.time() * 1e6 end,
 		tell = function(step: string, text: string) print(`{step}: {text}`) end,
@@ -252,8 +253,7 @@ end
 local function goOn(folder: string, work: Workflow.Work)
 	local progress = Workflow.advance(configFor(folder), work)
 	local scratch = folder .. "/scratch"
-	local needed = progress.state == "failed" or (progress.state == "waiting" and progress.who == "maker")
-	if not needed and fs.exists(scratch) then fs.removeDirectory(scratch, { recursive = true }) end
+	if progress.state ~= "failed" and fs.exists(scratch) then fs.removeDirectory(scratch, { recursive = true }) end
 	report(progress.work)
 	if progress.state == "failed" then error(`{progress.step} failed: {progress.reason}`, 0) end
 	if progress.state == "waiting" then
@@ -309,6 +309,7 @@ local function begin(folder: string): Workflow.Work
 		ask = ask,
 		rights = if briefed then briefed.rights else nil,
 		briefFingerprint = if briefed then Generate.briefFingerprint(briefed.brief) else nil,
+		mark = string.sub(digest(`{folder} {os.time()} {os.clock()} {math.random()}`), 1, 8),
 	})
 	if work == nil then error(refused, 0) end
 	configFor(folder).save(work)

@@ -161,6 +161,7 @@ local function order(value: unknown): Types.Order
 		ask = asks,
 		rights = rights(fields.rights),
 		briefFingerprint = maybe(fields.briefFingerprint, "order briefFingerprint"),
+		mark = if fields.mark == nil then nil else name(fields.mark, "order mark"),
 	}
 end
 

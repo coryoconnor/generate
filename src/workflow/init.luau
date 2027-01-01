@@ -360,6 +360,7 @@ return table.freeze {
 	advance = advance,
 	decide = decide,
 	views = State.views,
+	stopped = State.stopped,
 	items = Keep.items,
 	tidy = Keep.tidy,
 	encode = encode,

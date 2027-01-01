@@ -197,6 +197,7 @@ describe("the make command", function()
 		expectSays(make("tidy", "crate", "--yes"), false, "still going")
 		fs.removeDirectory(root .. "/shelf", { recursive = true })
 		expectSays(make("approve", "crate", "paint", "2", "--by", "director"), false, "shelf is not there")
+		expectSays(make "list", true, "crate: the original of shape is not in shelf yet")
 		fs.createDirectory(root .. "/shelf")
 		local saved = json.deserialize(fs.readFileToString(root .. "/made/crate/work.json"))
 		local before = assert(Workflow.decode(saved))
@@ -210,7 +211,10 @@ describe("the make command", function()
 		expect(fs.exists(root .. "/made/crate/scratch")):toBe(false)
 		expectSays(make("show", "crate"), true, "*1  build/make-spec/made/crate/shape-1.glb")
 		local models, histories = 0, 0
-		for _, entry in fs.listDirectory(root .. "/shelf/prop/crate") do
+		local marked = fs.listDirectory(root .. "/shelf/prop")
+		expect(#marked):toBe(1)
+		assert(string.find(marked[1].name, "^crate%-%x+$"), marked[1].name)
+		for _, entry in fs.listDirectory(`{root}/shelf/prop/{marked[1].name}`) do
 			models += if string.find(entry.name, "^shape%-1%-%x+%.glb$") then 1 else 0
 			histories += if string.find(entry.name, "^history%-%x+%.json$") then 1 else 0
 		end
@@ -218,6 +222,7 @@ describe("the make command", function()
 		expect(histories >= 1):toBe(true)
 		real.write(root .. "/made/crate/busy", "yesterday")
 		expectSays(make("run", "crate"), false, "worked on since yesterday")
+		expectSays(make("tidy", "crate", "--yes"), false, "worked on since yesterday")
 		fs.remove(root .. "/made/crate/busy")
 		real.write(root .. "/made/crate/mine.txt", "mine")
 		expectSays(make("files", "crate"), true, "unknown  mine.txt")
@@ -234,6 +239,14 @@ describe("the make command", function()
 		local changed = fs.readFileToString(root .. "/made/crate/work.json")
 		assert(string.find(changed, '"steps": 9', 1, true), "the change was not recorded")
 		expectSays(make("show", "crate"), true, "paint-4.glb")
+		local quiet = assert(Workflow.decode(json.deserialize(changed)))
+		for _, event in quiet.events do
+			event.at = 1e6
+		end
+		real.write(root .. "/made/crate/work.json", Workflow.encode(quiet))
+		expectSays(make "list", true, "abandoned? go on with it or stop it")
+		expectSays(make("stop", "crate", "--by", "director"), true, "stopped")
+		expectSays(make("tidy", "crate"), true, "original of shape 1 is in shelf; --originals removes it")
 		expect(fs.exists(root .. "/made/crate/busy")):toBe(false)
 	end)
 end)

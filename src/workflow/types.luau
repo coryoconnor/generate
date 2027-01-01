@@ -25,6 +25,7 @@ export type Order = {
 	ask: { [string]: Fields }?,
 	rights: GenerateTypes.RightsFactsDraft?,
 	briefFingerprint: string?,
+	mark: string?,
 }
 export type Briefed = {
 	brief: Generate.Brief,
@@ -77,7 +78,7 @@ export type Kept = { type: "kept", at: number, step: string, number: number, pla
 export type Cleared = { type: "cleared", at: number, step: string, number: number, place: string? }
 export type Logged = { type: "logged", at: number, place: string, name: string, digest: string }
 export type Event = Made | Decided | Kept | Cleared | Logged
-export type Standing = "used" | "waiting" | "spare" | "replaced" | "dropped" | "abandoned" | "removed"
+export type Standing = "used" | "waiting" | "spare" | "replaced" | "dropped" | "unusable" | "abandoned" | "removed"
 export type Item = { made: Made, standing: Standing, places: { string } }
 export type Removal = { path: string, place: string?, why: string, bytes: number, problem: string? }
 export type Work = { schemaVersion: number, workflow: Workflow, order: Order, events: { Event } }
@@ -124,13 +125,14 @@ export type Config = {
 	folder: string,
 	makers: { [string]: Maker },
 	store: Store.Store?,
+	exists: (path: string) -> boolean,
 	read: (path: string) -> string,
 	write: (path: string, bytes: string) -> (),
+	remove: (path: string) -> (),
 	digest: (bytes: string) -> string,
 	now: () -> number,
 	tell: ((step: string, text: string) -> ())?,
 	save: (work: Work) -> (),
-	remove: ((path: string) -> ())?,
 }
 export type Progress =
 	{ state: "done" | "stopped", work: Work }

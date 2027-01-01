@@ -1,3 +1,4 @@
+import contextlib
 import glob
 import hashlib
 import json
@@ -59,8 +60,10 @@ def run(work, pairs):
             continue
         for item, wanted, _ in asked:
             (target / f"{item['name']}.png").write_bytes(wanted.read_bytes())
-            for ours in (wanted.with_suffix(".txt"), *inbox.glob(f"{glob.escape(wanted.stem)}-reference-*")):
-                ours.unlink(missing_ok=True)
         receipt(work, source, target, request, began, 0.0, computer="by hand")
+        for _, wanted, _ in asked:
+            for ours in (wanted.with_suffix(".txt"), *inbox.glob(f"{glob.escape(wanted.stem)}-reference-*")):
+                with contextlib.suppress(OSError):
+                    ours.unlink()
     if left:
         raise SystemExit("\n".join(left))

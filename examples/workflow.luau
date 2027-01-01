@@ -46,6 +46,8 @@ local config: Workflow.Config = {
 	folder = "made/barrel",
 	makers = { paint = { run = maker }, shape = { run = maker } },
 	store = { digest = sha256, places = { shelf = place } },
+	exists = function(path: string): boolean return files[path] ~= nil end,
+	remove = function(path: string) files[path] = nil end,
 	read = function(path: string): string return files[path] or error(path .. " is missing", 0) end,
 	write = function(path: string, bytes: string) files[path] = bytes end,
 	digest = sha256,
