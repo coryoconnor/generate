@@ -391,9 +391,9 @@ local function batch(path: string): boolean
 			write(folder .. "/settings.txt", settingsPath)
 			return advanced(folder, work, name)
 		end,
-		start = function(): () -> ()
+		start = function(): () -> { string }
 			local mark = string.sub(digest(`{path} {os.time()} {os.clock()} {math.random()}`), 1, 16)
-			local stop: () -> ()
+			local stop: () -> { string }
 			run, stop = Batch.runner(runOne, python, HERE, `{tostring(system.tmpdir())}/generate-{mark}`)
 			return stop
 		end,

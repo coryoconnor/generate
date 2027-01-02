@@ -298,10 +298,28 @@ describe("one shared service", function()
 	)
 
 	it("closes every session though one fails, and says once why jobs wait for the bill", function()
-		expect(runners "closing"):toContain "two closed, one closed"
+		local closing = runners "closing"
+		expect(closing):toContain "session three could not be closed and may still cost money (no network)"
+		expect(closing):toContain "two closed, one closed"
+		expect(runners "alone"):toContain "for shape on rival, which its page shows, could not be closed"
 		local told = runners "told"
 		expect(count(told, "\n")):toBe(1)
 		expect(told):toContain "waiting: the bill cannot be read, so new jobs try again for up to an hour: request 0 failed"
+	end)
+
+	it("names a rented session that could not be closed, and how to look, after the report", function()
+		local at = room("sticks", { sticks = true })
+		at.write("orders.json", { orders = { order("hut", nil, "single") } })
+		local ok, said = at.batch("--settings", at.root .. "/settings.json")
+		expect(ok):toBe(true)
+		local done = assert(string.find(said, "1 done", 1, true), said)
+		local told = string.find(
+			said,
+			"look at this: the rented session for python on rival, which the rival page shows",
+			1,
+			true
+		)
+		assert(told and told > done, said)
 	end)
 
 	it("says at once that the service is busy, before the job that waits is made", function()

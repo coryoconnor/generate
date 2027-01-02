@@ -18,7 +18,7 @@ def widest(work, jobs):
     return min(most, work.job["size"].get("at_once", most)) if sessions.shared else together(work, jobs)
 
 
-def run(work, pairs, prices, opened, busy):
+def run(work, pairs, prices, opened, busy, look="its own account page shows"):
     most = work.at_once(10)
     waits = AN_HOUR if most else (5, 15, 30, 60)
     quote = quotes.setdefault(work.service, Quote(prices, busy, waits))
@@ -62,7 +62,7 @@ def run(work, pairs, prices, opened, busy):
 
     ready = False
     try:
-        with started(work, opened, busy, waits) as (call, drop):
+        with started(work, opened, busy, waits, look) as (call, drop):
             ready = True
             print(f"ready after {time.time() - asked:.0f} s", flush=True)
             with concurrent.futures.ThreadPoolExecutor(len(pairs)) as pool:

@@ -22,7 +22,7 @@ export type Host = {
 	stored: (folder: string) -> Workflow.Work,
 	decide: (folder: string, work: Workflow.Work, decision: Workflow.Decision) -> Workflow.Work,
 	advance: (folder: string, work: Workflow.Work, name: string) -> Workflow.Progress,
-	start: () -> () -> (),
+	start: () -> () -> { string },
 	finish: (folder: string, work: Workflow.Work) -> (),
 	criteria: (folder: string, work: Workflow.Work) -> string?,
 }
@@ -226,7 +226,7 @@ local function report(rows: { Row }, seconds: number, path: string)
 	)
 end
 
-local function runner(run: Run, python: string, here: string, folder: string): (Run, () -> ())
+local function runner(run: Run, python: string, here: string, folder: string): (Run, () -> { string })
 	local stopped: string? = nil
 	local count = 0
 	local ready: { [string]: Compute.Ran | "asking" } = {}
@@ -237,6 +237,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 	end
 	local jobs = here .. "/run.py"
 	local heard, listening = 0, false
+	local notes: { string } = {}
 	local function listen()
 		while listening do
 			task.wait(0.05)
@@ -245,7 +246,10 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		local there, text = pcall(Files.read, folder .. "/said")
 		for line in string.gmatch(if there then string.sub(text, heard + 1) else "", "([^\n]*)\n") do
 			heard += #line + 1
-			if string.find(line, "^waiting: ") then print((string.gsub(line, "\r$", ""))) end
+			local text = string.gsub(line, "\r$", "")
+			if string.find(text, "^waiting: ") then print(text) end
+			local note = string.match(text, "^at the end: (.*)$")
+			if note then table.insert(notes, note) end
 		end
 		listening = false
 	end
@@ -299,13 +303,14 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 			task.wait(0.05)
 		end
 	end
-	local function finish()
+	local function finish(): { string }
 		Files.write(folder .. "/stop", "")
 		while stopped == nil do
 			task.wait(0.1)
 		end
 		listen()
 		pcall(function() fs.removeDirectory(folder, { recursive = true }) end)
+		return notes
 	end
 	return asked, finish
 end
@@ -380,9 +385,12 @@ local function run(host: Host, root: string, path: string, answered: string?, de
 	while left > 0 do
 		task.wait(0.1)
 	end
-	finish()
+	local notes = finish()
 	host.write(file, Json.value { orders = rows } .. "\n")
 	report(rows, os.time() - began, file)
+	for _, note in notes do
+		print(`look at this: {note}`)
+	end
 	for _, row in rows do
 		if row.state == "failed" then return false end
 	end

@@ -41,7 +41,7 @@ def late():
             while not budget.stopping.is_set():
                 time.sleep(0.01)
             time.sleep(0.3)
-            sessions.shared.running.append(contextlib.closing(held))
+            sessions.shared.running.append((contextlib.closing(held), "late"))
 
         held = type("Held", (), {"close": lambda self: closed.append(1)})()
         going.append(threading.Thread(target=add))
@@ -62,9 +62,9 @@ def opening():
         print(f"{name} closed, ", end="")
 
     held = sessions.Sessions()
-    held.call("one", lambda: opened("one"), TimeoutError, ())
+    held.call("one", lambda: opened("one"), TimeoutError, (), "a session")
     try:
-        held.call("two", lambda: opened("two"), TimeoutError, ())
+        held.call("two", lambda: opened("two"), TimeoutError, (), "a session")
     except SystemExit as stopped:
         print(f"{stopped}, ", end="")
     held.close()
@@ -83,9 +83,23 @@ def told():
 def closing():
     held = sessions.Sessions()
     for name in ("one", "two", "three"):
-        held.running.append(contextlib.closing(type("Held", (), {"close": lambda self, name=name: closed(name)})()))
-    with contextlib.redirect_stderr(sys.stdout):
-        held.close()
+        one = type("Held", (), {"close": lambda self, name=name: closed(name)})()
+        held.running.append((contextlib.closing(one), f"session {name}"))
+    held.close()
+
+
+def alone():
+    @contextlib.contextmanager
+    def opened():
+        yield "open"
+        raise ConnectionError("no network")
+
+    work = type("Work", (), {"tool": "shape", "service": "rival"})()
+    try:
+        with sessions.started(work, opened, TimeoutError, (), "its page shows"):
+            pass
+    except SystemExit as stopped:
+        print(stopped, end="")
 
 
 def closed(name):
@@ -94,4 +108,4 @@ def closed(name):
     print(f"{name} closed", end=", ")
 
 
-{"told": told, "closing": closing, "woken": woken, "late": late, "opening": opening}[sys.argv[2]]()
+{"told": told, "alone": alone, "closing": closing, "woken": woken, "late": late, "opening": opening}[sys.argv[2]]()
