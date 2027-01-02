@@ -48,7 +48,7 @@
       "steps": [
         { "id": "paint", "uses": "paint", "ask": { "prompt": "{words}, one whole object, plain light background" } },
         { "id": "shape", "uses": "shape" },
-        { "id": "finish", "uses": "finish" }
+        { "id": "finish", "uses": "finish", "ask": { "method": "wrap" } }
       ]
     },
     "film": {

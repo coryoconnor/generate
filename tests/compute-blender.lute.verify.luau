@@ -16,6 +16,7 @@ type Item = {
 	faces: number,
 	method: string?,
 	backs: json.Value,
+	missing: number?,
 	reach: number?,
 	low: string?,
 }
@@ -42,6 +43,7 @@ local function finish(item: Item, ask: { [string]: string }?): (string, string)
 					faces = item.faces,
 					method = item.method,
 					backs = item.backs,
+					missing = item.missing,
 					reach = item.reach,
 					low = item.low,
 				},
@@ -102,6 +104,7 @@ if BLENDER then
 				for _, name in { "backs", "open", "hidden" } do
 					expect(number(made, name)):toBe(0)
 				end
+				expect(number(made, "missing") < 0.01):toBe(true)
 				local volume = number(made, "volume")
 				expect(volume > 0.5 and volume < 0.53):toBe(true)
 			end
@@ -114,6 +117,15 @@ if BLENDER then
 			expect(seen):toContain '"left_out": "underside"'
 			expect(number(whole, "volume") < 0.4 and number(seen, "volume") > 0.9):toBe(true)
 			expect({ number(whole, "backs"), number(seen, "backs"), number(seen, "hidden") }):toEqual { 0, 0, 0 }
+		end)
+
+		it("keeps a thin part, or refuses to lose it unless that is accepted", function()
+			local _, kept = finish { name = "antenna", faces = 2000, method = "wrap" }
+			expect(number(kept, "missing") < 0.01):toBe(true)
+			local said = finish { name = "antenna", faces = 2000, method = "wrap-seen" }
+			expect(said):toContain "of the model's size is gone"
+			local _, lost = finish { name = "antenna", faces = 2000, method = "wrap-seen", missing = 1 }
+			expect(number(lost, "missing") > 0.7):toBe(true)
 		end)
 
 		it("refuses a count it cannot reach, and a surface that shows its back", function()

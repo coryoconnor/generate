@@ -187,6 +187,20 @@ describe("ready-made makers", function()
 		expect(count):toBe(4)
 	end)
 
+	it("lets a step or an order choose how a model is finished", function()
+		local at = studio()
+		local draw = assert(at.config.makers.draw)
+		at.config.makers.finish = { run = draw.run, fields = assert(Workflow.compute(COMPUTE).finish).fields }
+		local workflow =
+			assert(Workflow.read("prop", { steps = { { id = "low", uses = "finish", ask = { backs = 1 } } } }))
+		local function state(ask: { [string]: unknown }): string
+			local work = assert(Workflow.open(workflow, { id = "thing", words = "a thing", ask = { low = ask } }))
+			return Workflow.advance(at.config, work).state
+		end
+		expect(state { method = "wrap-seen", missing = 0.1 }):toBe "done"
+		expect(state { shine = 1 }):toBe "failed"
+	end)
+
 	it("asks a preview for the same angles that it then looks for", function()
 		for index, wanted in { "[35]", "[0,45,90,180]", "[10,20]" } do
 			local written: { [string]: string } = {}

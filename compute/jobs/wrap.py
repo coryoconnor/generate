@@ -86,7 +86,7 @@ def wrap(full, faces, seen):
 
 def outward(thing):
     votes = np.zeros(len(thing.data.polygons), int)
-    for face, front in looks(thing.data, 120000):
+    for face, front, _ in looks(thing.data, 120000):
         votes[face] += 1 if front else -1
     shape = bmesh.new()
     shape.from_mesh(thing.data)
@@ -97,6 +97,15 @@ def outward(thing):
     shape.to_mesh(thing.data)
     shape.free()
     thing.data.update()
+
+
+def missing(full, low, size):
+    wall, far = tree_of(low.data), 0.0
+    for _, _, spot in looks(full.data, 120000):
+        near, facing, _, gap = wall.find_nearest(spot)
+        if (spot - near).dot(facing) > 0:
+            far = max(far, gap)
+    return round(far / size, 4)
 
 
 def cage(full, low, size, seen):

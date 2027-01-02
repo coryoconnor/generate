@@ -134,5 +134,5 @@ def skin(points, faces, above):
     if above:
         solid = shrunk(grown(solid, 3), 3)
         solid = grown(shrunk(solid, 3), 3)
-    corners, quads = surface(softened(solid) - 0.5)
+    corners, quads = surface(softened(solid) - 0.2)
     return (corners - PAD) * step + low, quads, step

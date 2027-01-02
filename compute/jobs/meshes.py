@@ -56,13 +56,13 @@ def looks(mesh, count):
     ways /= np.linalg.norm(ways, axis=1)[:, None]
     starts = low + chance.random((count, 3)) * extent - ways * extent.max() * 3
     for start, way in zip(starts.tolist(), map(Vector, ways.tolist())):
-        _, facing, face, _ = tree.ray_cast(start, way)
+        spot, facing, face, _ = tree.ray_cast(start, way)
         if face is not None:
-            yield face, facing.dot(way) < 0
+            yield face, facing.dot(way) < 0, spot
 
 
 def backs(mesh):
-    fronts = [front for _, front in looks(mesh, 20000)]
+    fronts = [front for _, front, _ in looks(mesh, 20000)]
     return round(1 - sum(fronts) / max(1, len(fronts)), 4)
 
 

@@ -28,11 +28,13 @@ def unshaped(item):
 def unfinished(item):
     if item.get("method", "cut") not in ("cut", "wrap", "wrap-seen"):
         return "`method` is cut, wrap or wrap-seen"
-    backs = item.get("backs", 0)
-    if isinstance(backs, bool) or not isinstance(backs, (int, float)) or not 0 <= backs <= 1:
-        return "`backs` is from 0 to 1"
+    for name in ("backs", "missing"):
+        share = item.get(name, 0)
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 <= share <= 1:
+            return f"`{name}` is from 0 to 1"
     if item.get("method", "cut") != "cut" and (item.get("low") or item.get("reach")):
-        return f"`{item['method']}` makes its own low model and distances; leave out `low` and `reach`"
+        return f"`{item['method']}` makes its own low model and distances; " \
+               "leave out `low` and `reach`, and set a `reach` from the settings to null"
     return None if item.get("metres", 0) > 0 and (item.get("faces") or item.get("low")) else \
         "give `metres`, and `faces` or `low`"
 

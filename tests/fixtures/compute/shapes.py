@@ -71,6 +71,13 @@ def sheet(shape):
     return lambda face: False
 
 
+def antenna(shape):
+    bmesh.ops.create_cube(shape, size=0.4)
+    thin = Matrix.Diagonal((0.006, 0.006, 1.6, 1))
+    bmesh.ops.create_cube(shape, size=1, matrix=Matrix.Translation((0, 0, 1)) @ thin)
+    return lambda face: False
+
+
 def measure(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(path))
@@ -86,7 +93,7 @@ def measure(path):
 
 
 if mode == "make":
-    for build in (shell, cover, beads, sheet):
+    for build in (shell, cover, beads, sheet, antenna):
         save(build.__name__, build)
 else:
     (root / mode).with_suffix(".measured.json").write_text(json.dumps(measure(root / mode)), encoding="utf-8")
