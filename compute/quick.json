@@ -10,23 +10,23 @@
     "paint": {
       "service": "desktop",
       "models": {
-        "image": "flux3-image-klein-bf16.safetensors",
-        "text": "qwen3vl_4b_bf16.safetensors",
+        "image": "flux-2-klein-4b.safetensors",
+        "text": "qwen_3_4b_fp4_flux2.safetensors",
         "pixels": "flux2-vae.safetensors",
-        "family": "flux3"
+        "family": "flux2"
       },
       "sources": [
         {
-          "page": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy",
-          "licence": "it needs an account there, and its FLUX Kommunity License allows commercial use of the pictures only under $5M yearly revenue, with conditions",
+          "page": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/tree/main/split_files",
+          "licence": "it needs no account, and its Apache 2.0 license allows commercial use",
           "files": {
-            "flux3-image-klein-bf16.safetensors": 11097404512,
-            "qwen3vl_4b_bf16.safetensors": 8875719408,
+            "flux-2-klein-4b.safetensors": 7751105712,
+            "qwen_3_4b_fp4_flux2.safetensors": 3848213998,
             "flux2-vae.safetensors": 336211292
           }
         }
       ],
-      "ask": { "width": 1024, "height": 1024 }
+      "ask": { "width": 1024, "height": 1024, "steps": 4 }
     },
     "shape": { "service": "desktop" },
     "finish": { "service": "desktop", "ask": { "metres": 1, "faces": 8000 } },
