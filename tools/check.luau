@@ -37,6 +37,7 @@ local pythonReasons: { [string]: { string } } = {
 		"compute/jobs/shape.py",
 		"compute/jobs/solid.py",
 		"compute/jobs/sound.py",
+		"compute/probe.py",
 	},
 	["Shared by the programs that run inside those"] = {
 		"compute/jobs/job.py",
@@ -58,10 +59,12 @@ local pythonReasons: { [string]: { string } } = {
 		"compute/tools.py",
 	},
 	["Shares the request checks and the choice of tool with the runner"] = {
+		"compute/comfyui.py",
 		"compute/connect_desktop.py",
 		"compute/connect_hand.py",
 	},
 	["Stands in for a Python program that compute starts"] = {
+		"tests/fixtures/compute/comfyui.py",
 		"tests/fixtures/compute/connect_other.py",
 		"tests/fixtures/compute/main.py",
 		"tests/fixtures/compute/modal.py",

@@ -137,6 +137,8 @@ describe("the make command", function()
 		local root = "build/make-spec"
 		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
 		local real = host {}
+		local comfy = { "diffusion_models/a", "text_encoders/b", "vae/c" }
+		assert(process.run({ "python", "-B", FIXTURES .. "/comfyui.py", root .. "/comfy", table.unpack(comfy) }).ok)
 		local ask = { copies = HOUSE, width = 512, height = 512 }
 		local function step(id: string, more: { [string]: unknown }): { [string]: unknown }
 			more.id, more.uses, more.files = id, more.uses or id, { "{name}.glb" }
@@ -150,9 +152,8 @@ describe("the make command", function()
 					python = { paint = "python", shape = "python" },
 					turn = { "python", FIXTURES .. "/worker.py" },
 					environment = {
-						COMFY_HOME = FIXTURES,
+						COMFY_HOME = root .. "/comfy",
 						COMFY_PYTHON = "python",
-						COMFY_ARGUMENTS = "--base-directory elsewhere",
 						TRELLIS_HOME = FIXTURES,
 						TRELLIS_WEIGHTS = "weights",
 					},
@@ -162,7 +163,7 @@ describe("the make command", function()
 				paint = {
 					service = "desktop",
 					ask = ask,
-					models = { image = "a", text = "b", pixels = "c", family = "d" },
+					models = { image = "a", text = "b", pixels = "c", family = "flux3" },
 				},
 				shape = { service = "desktop", ask = ask },
 			},

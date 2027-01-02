@@ -26,8 +26,16 @@ For icons and other interface pictures, first choose [how to make each piece](wo
 | `sound` | A FLAC from a prompt, or a variation of an audio file | `stable-audio` (ComfyUI and Stable Audio 3) |
 
 ```console
-python compute/run.py paint --content concept --settings settings.json jobs/crate=made/crate
+python compute/run.py paint jobs/crate=made/crate
 ```
+
+This needs `jobs/crate/request.json`, such as:
+
+```json
+{ "items": [{ "name": "crate", "prompt": "a wooden crate, plain light background", "seed": 7 }] }
+```
+
+Without `--settings`, it uses [`compute/quick.json`](../compute/quick.json). Add `--content` for a content that your settings name. [Your first picture](first-picture.md) covers what `paint` needs.
 
 Each `IN=OUT` pair is one job. `IN` holds `request.json` and the files it names. `OUT` receives the results, `times.json` and `receipt.json`, which records the content, tool, service, seconds, dollars, models, Generate version, the whole request, and the SHA-256 of every file it `read` and `made`. `seconds` includes waiting; `worked_seconds` on this computer does not. Items inside one request share one model load. Separate pairs run at the same time on a rented service.
 
@@ -66,7 +74,7 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
     "me": { "connector": "hand", "inbox": "~/pictures-to-make" }
   },
   "jobs": {
-    "paint": { "service": "desktop", "models": { "image": "flux.safetensors", "text": "text.safetensors", "pixels": "vae.safetensors", "family": "flux3" } },
+    "paint": { "service": "desktop", "models": { "image": "flux3-image-klein-bf16.safetensors", "text": "qwen3vl_4b_bf16.safetensors", "pixels": "flux2-vae.safetensors", "family": "flux3" } },
     "shape": { "service": "desktop" },
     "finish": { "service": "modal", "size": { "cores": 8, "memory_gib": 16, "minutes": 10, "at_once": 5 } }
   },
@@ -85,11 +93,11 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
 - `ask` holds the numbers and words that every item starts from. An item that gives its own wins.
 - `levels` makes each item once per level, as `<name>-<level>`, and that level's numbers win over the item's. In the example, one detailed `crate` becomes `crate-near`, `crate-mid` and `crate-far`. Each level is made from the detailed model, not from the level before it. Name every output that you want in `job.outputs`.
 - `service` moves a job. `services.<name>.connector` says how to reach it, and is its name when left out.
-- `models` names model files: `image`, `text`, `pixels` and `family` for `paint`. `mesh` for `shape` only names the model in the record. `long`, `short` and `text` for `sound`.
+- `models` names model files: `image`, `text`, `pixels` and `family` for `paint`. `mesh` for `shape` only names the model in the record. `long`, `short` and `text` for `sound`. `sources` beside it says where to get them, for `--ready`: a `page`, a `licence`, and the size in bytes of each of its `files`.
 - `size` applies to a rented computer: `gpu`, its price name `rate`, `cores`, `memory_gib`, `minutes`, `start_minutes` (10) and `at_once`.
 - `services.<name>.at_once` is the most jobs that run on that service together, of every kind and from every command on this computer. Jobs over it wait. `size.at_once` then also limits its own kind across commands. Without it, each command has only the `at_once` of its kind, and no limit on this computer. A [batch](workflows.md#many-at-once) uses 10 for a rented service and 1 for this computer when it is left out. Set it a little above what your account runs at once, because the service keeps the rest in line.
 - `services.desktop.turn` is a command prefix that waits for a shared graphics card. `{job}` becomes the kind. A job with `"waits": false` skips it. `turn_folder` is where it runs.
-- `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`. `COMFY_ARGUMENTS` adds options to ComfyUI, such as `--vram-headroom 4 --disable-pinned-memory` to leave memory to other programs. If ComfyUI stops with an access violation while it loads a model, add `--disable-dynamic-vram`, and use `--reserve-vram 4` in place of `--vram-headroom 4`. `COMFY_PORT` moves it from port 8199.
+- `services.desktop.environment` sets `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`. Without the first two, ComfyUI is looked for in [its usual places](first-picture.md#get-ready). An empty `COMFY_HOME` turns that off. `COMFY_ARGUMENTS` adds options to ComfyUI, such as `--vram-headroom 4 --disable-pinned-memory` to leave memory to other programs. If ComfyUI stops with an access violation while it loads a model, add `--disable-dynamic-vram`, and use `--reserve-vram 4` in place of `--vram-headroom 4`. `COMFY_PORT` moves it from port 8199.
 - A `local.json` beside the settings file adds private fields to a service, such as paths, and under `store` to a [place](workflows.md#keeping-originals). Keep it out of version control.
 
 ### Keep a master, then cut it down
@@ -115,7 +123,7 @@ Roblox takes at most 20,000 triangles in one mesh. It makes simpler versions of 
 | `modal` | On computers rented from Modal | `volume`, `ledger`, `idle_seconds` billed after a job (5) |
 | `hand` | By a person, for a tool that programs may not use | `inbox` |
 
-A connector is one file, `compute/connect_<name>.py`, with `run(work, pairs)`, and optional `missing(work)`, which lists what has to be installed or set first. `run.py <kind> --ready` prints that list and runs nothing. One for another rental service gives `cloud.run` a way to ask its prices and what it has billed this month, and a way to open it and send one command with its files. It can add `look`, which says where a computer that could not be closed still shows, such as `its own account page shows`. Set `TOGETHER = True` in the file when one process can run many of its jobs at once. A [batch](workflows.md#many-at-once) then opens each rented setup once for all of its jobs. Such a connector raises `RuntimeError` only when the job itself failed, because any other error makes the next job open the setup again. That matters on Modal, which soon refuses to open more. The error that it names as busy must mean that nothing was started, because the command is then sent again. The cap, the ledger, parallel jobs and records are shared. A connector of your own can sit in any folder on `PYTHONPATH`.
+A connector is one file, `compute/connect_<name>.py`, with `run(work, pairs)`, and optional `missing(work)`, which lists what has to be installed or set first. `run.py <kind> --ready` prints that list, or that the kind is ready, and makes nothing. For ComfyUI it asks ComfyUI's own Python for its packages and model folders. One for another rental service gives `cloud.run` a way to ask its prices and what it has billed this month, and a way to open it and send one command with its files. It can add `look`, which says where a computer that could not be closed still shows, such as `its own account page shows`. `make` shows that warning. A program that calls `Compute` itself finds it in the command's `stdout`, on a line that starts with `at the end: `. Set `TOGETHER = True` in the file when one process can run many of its jobs at once. A [batch](workflows.md#many-at-once) then opens each rented setup once for all of its jobs. Such a connector raises `RuntimeError` only when the job itself failed, because any other error makes the next job open the setup again. That matters on Modal, which soon refuses to open more. The error that it names as busy must mean that nothing was started, because the command is then sent again. The cap, the ledger, parallel jobs and records are shared. A connector of your own can sit in any folder on `PYTHONPATH`.
 
 `hand` exists for Midjourney, whose rules forbid automation. The first run writes a text file for each item in `inbox`, with the prompt to paste, and copies of its reference pictures. The result has the stage `wait`. If you change or stop the work instead, delete those files yourself. Make the picture, save it under the PNG name in that text file, and run the same job again to take it in. A changed prompt or reference asks for a new picture.
 

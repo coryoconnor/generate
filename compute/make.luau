@@ -84,7 +84,7 @@ local run, shared = runOne, false
 
 local function decoded(path: string): { [string]: unknown }
 	if not fs.exists(path) then error(`{path} does not exist`, 0) end
-	local valid, value = pcall(json.deserialize, read(path))
+	local valid, value = pcall(json.deserialize, (string.gsub(read(path), "^\239\187\191", "")))
 	local fields = if valid then Validation.object(value) else nil
 	if fields == nil then error(`{path} is not a JSON object`, 0) end
 	return fields
@@ -259,7 +259,9 @@ end
 local function goOn(folder: string, work: Workflow.Work)
 	local progress = advanced(folder, work)
 	report(progress.work)
-	if progress.state == "failed" then error(`{progress.step} failed: {progress.reason}`, 0) end
+	if progress.state == "failed" then
+		error(`{progress.step} failed: {progress.reason}\nonce that is put right, go on with: run {work.order.id}`, 0)
+	end
 	if progress.state == "waiting" then
 		print(`waiting: {progress.reason}`)
 		local briefed = briefOf(folder, work.workflow)

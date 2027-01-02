@@ -1,21 +1,26 @@
 import argparse
 import importlib.util
-import json
 import os
 import pathlib
 import re
 import sys
 
-from common import request_for
+from common import loaded, request_for
 from tools import KINDS, chosen
 
 
 def settings_from(path):
     path = pathlib.Path(path).resolve()
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = loaded(path)
+    for part in ("cap", "services", "jobs"):
+        if value.get(part) == []:
+            value[part] = {}
+        if not isinstance(value.get(part), dict):
+            raise SystemExit(f"{path} has no `{part}`")
+        value[part] = {name: {} if fields == [] else fields for name, fields in value[part].items()}
     local = path.with_name("local.json")
     if local.exists():
-        private = json.loads(local.read_text(encoding="utf-8"))
+        private = loaded(local)
         private.pop("store", None)
         for name, fields in private.items():
             value["services"].setdefault(name, {}).update(fields)
@@ -31,7 +36,7 @@ def folder(text):
 def prepared(arguments):
     parser = argparse.ArgumentParser(prog="run.py")
     parser.add_argument("kind", choices=KINDS)
-    parser.add_argument("--settings", required=True)
+    parser.add_argument("--settings", default=pathlib.Path(__file__).with_name("quick.json"))
     parser.add_argument("--content")
     parser.add_argument("--ready", action="store_true", help="say what is missing, and run nothing")
     parser.add_argument("--shared", action="store_true", help="one of many; wait for a place on the service")
@@ -52,7 +57,8 @@ def prepared(arguments):
     module = importlib.import_module(f"connect_{connector}")
     if given.ready:
         if lacks := module.missing(work) if hasattr(module, "missing") else []:
-            raise SystemExit(f"{given.kind} cannot run on {work.service}: {'; '.join(lacks)}")
+            raise SystemExit(f"{given.kind} cannot run on {work.service}: " + "\n  ".join(lacks))
+        print(f"{given.kind} is ready on {work.service}")
         return None, work, pairs
     return module, work, pairs
 
