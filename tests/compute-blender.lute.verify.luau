@@ -69,7 +69,9 @@ end
 
 local function number(facts: string, name: string): number
 	local found = string.match(facts, `"{name}":%s*([-+%d.e]+)`)
-	return assert(if found then tonumber(found) else nil, `no {name} in {facts}`)
+	local value = if found then tonumber(found) else nil
+	assert(value, `no {name} in {facts}`)
+	return value
 end
 
 describe("finish", function()
