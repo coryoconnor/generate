@@ -70,4 +70,28 @@ def opening():
     held.close()
 
 
-{"woken": woken, "late": late, "opening": opening}[sys.argv[2]]()
+def told():
+    errors, budget.AGAIN = iter(range(9)), 0.01
+
+    def bill():
+        if (number := next(errors)) < 8:
+            raise ConnectionError(f"request {number}\nfailed")
+
+    budget.insisted(bill, budget.AGAIN)
+
+
+def closing():
+    held = sessions.Sessions()
+    for name in ("one", "two", "three"):
+        held.running.append(contextlib.closing(type("Held", (), {"close": lambda self, name=name: closed(name)})()))
+    with contextlib.redirect_stderr(sys.stdout):
+        held.close()
+
+
+def closed(name):
+    if name == "three":
+        raise ConnectionError("no network")
+    print(f"{name} closed", end=", ")
+
+
+{"told": told, "closing": closing, "woken": woken, "late": late, "opening": opening}[sys.argv[2]]()

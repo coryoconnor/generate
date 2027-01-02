@@ -133,6 +133,9 @@ describe("leftovers", function()
 		expect(count(at.vault, "history")):toBe(1)
 		tidy(at, work, APPLY)
 		expect(at.files["made/paint-1.txt"]):toBe(nil)
+		local answers: { [string]: Store.Confirmed } = {}
+		store.places.vault.arrived = function(): Store.Confirmed return answers.none end
+		expect(Workflow.arrivals(at.config, work)[1].arrival):toBe "unknown"
 		store.places.vault.arrived = nil
 		expect(Workflow.arrivals(at.config, work)[1].arrival):toBe "here"
 		table.clear(at.vault)

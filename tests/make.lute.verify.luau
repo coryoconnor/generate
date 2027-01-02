@@ -118,6 +118,7 @@ describe("store", function()
 			[there] = "arrived",
 			[string.gsub(there, sum, "0" .. string.sub(sum, 2))] = "unknown",
 			[string.gsub(there, "trashed: false", "trashed: true")] = "unknown",
+			[string.gsub(there, "\ntrashed: false", "")] = "unknown",
 			[string.gsub(there, "\nserver.*", "")] = "unknown",
 			[string.gsub(there, '"1WS"', '"another"')] = "unknown",
 			[there .. "\noffline_data {\n  local_only: true\n}"] = "waiting",
@@ -283,6 +284,7 @@ describe("the make command", function()
 			local shelf = { folder = root .. "/shelf", confirm = with }
 			real.write(root .. "/local.json", json.serialize { store = { shelf = shelf } })
 		end
+		expectSays(make("arrivals", "crat"), false, "")
 		confirm "hope"
 		expectSays(make "arrivals", true, "can confirm only with google-drive")
 		confirm "google-drive"
@@ -294,7 +296,7 @@ describe("the make command", function()
 			real.write(path .. ":user.drive.id", if shape then "local-5" else "1WS")
 			real.write(
 				path .. ":user.drive.itemprotostr",
-				`id: "1WS"\nmd5_checksum: "{sum}"\nserver_create_date_millis: 17\n`
+				`id: "1WS"\ntrashed: false\nmd5_checksum: "{sum}"\nserver_create_date_millis: 17\n`
 			)
 		end
 		expectSays(make "arrivals", true, "1 arrived, 1 still waiting")

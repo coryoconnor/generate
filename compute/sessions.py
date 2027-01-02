@@ -1,5 +1,6 @@
 import contextlib
 import json
+import sys
 import threading
 import time
 
@@ -13,7 +14,7 @@ def patiently(action, busy, waits=(5, 15, 30, 60)):
         try:
             return action()
         except busy:
-            tell(f"the service is busy; trying again in {wait} s")
+            tell("busy", f"the service is busy; trying again in {wait} s")
             pause(wait)
     return action()
 
@@ -51,7 +52,10 @@ class Sessions:
 
     def close(self):
         while self.running:
-            self.running.pop().__exit__(None, None, None)
+            try:
+                self.running.pop().__exit__(None, None, None)
+            except Exception as error:
+                print(f"a session could not be closed: {error}", file=sys.stderr, flush=True)
 
 
 shared = None

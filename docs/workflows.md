@@ -131,7 +131,7 @@ A `folder` place is a folder on this computer. Its path differs on each one, so 
 | `can't tell` | Nothing shows that it arrived, or the kept file is missing or damaged |
 | `saved on this computer` | The place has no way to confirm more than that |
 
-Add `"confirm": "google-drive"` to a `folder` place that Google Drive for desktop syncs on Windows. It compares the file with the checksum that Drive notes beside it once the upload is done. Google does not document those notes, so anything that does not fit gives `can't tell`. So does every other system. Until such a place says `arrived`, `tidy` counts nothing there as a good copy, and an older history stays beside the new one.
+Add `"confirm": "google-drive"` to a `folder` place that Google Drive for desktop syncs on Windows, and to no other folder: a copy of a file takes the notes along. It compares the file with the checksum that Drive notes beside it once the upload is done. Google does not document those notes, so anything that does not fit gives `can't tell`. So does every other system. Until such a place says `arrived`, `tidy` counts nothing there as a good copy, and an older history stays beside the new one.
 
 ## What is left, and what goes
 

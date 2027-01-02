@@ -101,6 +101,7 @@ local SAID: { [Store.Arrival]: string } = {
 local ORDER: { Store.Arrival } = { "arrived", "waiting", "unknown", "here" }
 
 local function arrivals(root: string, only: string?, now: number, ask: (folder: string) -> { Workflow.Original })
+	if only and not fs.exists(`{root}/{only}/work.json`) then error(`there is no {only} in {root}`, 0) end
 	local count: { [Store.Arrival]: number }, unread = {}, 0
 	for _, entry in if fs.exists(root) then fs.listDirectory(root) else {} do
 		if only and entry.name ~= only then continue end

@@ -297,6 +297,13 @@ describe("one shared service", function()
 		function() expect(runners "late"):toBe "1 closed" end
 	)
 
+	it("closes every session though one fails, and says once why jobs wait for the bill", function()
+		expect(runners "closing"):toContain "two closed, one closed"
+		local told = runners "told"
+		expect(count(told, "\n")):toBe(1)
+		expect(told):toContain "waiting: the bill cannot be read, so new jobs try again for up to an hour: request 0 failed"
+	end)
+
 	it("says at once that the service is busy, before the job that waits is made", function()
 		local at = room("busy", { full = "build/batch-spec/busy/full", at_once = 1 })
 		host({}).write(at.root .. "/full", "1")

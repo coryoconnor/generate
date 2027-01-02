@@ -236,14 +236,18 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		Files.write(folder .. "/alive", tostring(last))
 	end
 	local jobs = here .. "/run.py"
-	local heard = 0
+	local heard, listening = 0, false
 	local function listen()
-		local there, text = pcall(Files.read, folder .. "/said")
-		if not there then return end
-		for line in string.gmatch(string.sub(text, heard + 1), "([^\n]*)\n") do
-			print((string.gsub(line, "\r$", "")))
+		while listening do
+			task.wait(0.05)
 		end
-		heard = #(string.match(text, "^.*\n") or "")
+		listening = true
+		local there, text = pcall(Files.read, folder .. "/said")
+		for line in string.gmatch(if there then string.sub(text, heard + 1) else "", "([^\n]*)\n") do
+			heard += #line + 1
+			if string.find(line, "^waiting: ") then print((string.gsub(line, "\r$", ""))) end
+		end
+		listening = false
 	end
 	beat()
 	task.spawn(function()

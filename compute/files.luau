@@ -5,6 +5,8 @@ local fs = require "@std/fs"
 local GoogleDrive = require "../src/store/google-drive"
 local Store = require "../src/store"
 
+local LARGEST = 2 ^ 30
+
 local function ensure(folder: string)
 	local problem: string? = nil
 	for _ = 1, 20 do
@@ -30,7 +32,7 @@ local function whole(size: number, take: (buffer, number, number) -> number): st
 		if count == 0 then return buffer.readstring(bytes, 0, at) end
 		at += count
 		if at < buffer.len(bytes) then continue end
-		local larger = buffer.create(at * 2)
+		local larger = buffer.create(if at < LARGEST then math.min(at * 2, LARGEST) else at * 2)
 		buffer.copy(larger, 0, bytes)
 		bytes = larger
 	end
@@ -38,11 +40,10 @@ end
 
 local function read(path: string): string
 	local file = fs.open(path, "r")
-	local done, result = pcall(
-		whole,
-		fs.metadata(path).size,
-		function(bytes: buffer, at: number, room: number): number return fs.readIntoBuffer(file, bytes, at, room, at) end
-	)
+	local function take(bytes: buffer, at: number, room: number): number
+		return fs.readIntoBuffer(file, bytes, at, room, at)
+	end
+	local done, result = pcall(function(): string return whole(fs.metadata(path).size, take) end)
 	fs.close(file)
 	return if done then result else error(`{path}: {result}`, 0)
 end

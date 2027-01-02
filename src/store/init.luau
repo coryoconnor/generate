@@ -73,7 +73,7 @@ local function arrival(store: Store, name: string, bytes: string, where: string)
 	local arrived = place.arrived
 	if arrived == nil then return "here" end
 	local told, answer = pcall(arrived, name, bytes)
-	return if told then answer else "unknown"
+	return if told and (answer == "arrived" or answer == "waiting") then answer else "unknown"
 end
 
 local function remove(store: Store, name: string, digest: string, where: string, preview: boolean?): string?
