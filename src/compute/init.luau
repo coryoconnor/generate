@@ -375,9 +375,9 @@ local function commandFor(config: Config, kind: Kind, content: string?): { strin
 	return arguments
 end
 
-local function said(ran: Ran): string
+local function said(ran: Ran, most: number): string
 	local words = string.gsub(if ran.stderr ~= "" then ran.stderr else ran.stdout, "%s+$", "")
-	return if words == "" then "the job failed without a message" else string.sub(words, -600)
+	return if words == "" then "the job failed without a message" else string.sub(words, -most)
 end
 
 local function ready(config: Config, kind: Kind, content: string?): string?
@@ -385,7 +385,7 @@ local function ready(config: Config, kind: Kind, content: string?): string?
 	table.insert(arguments, "--ready")
 	local called, ran = pcall(config.host.run, arguments)
 	if not called then return `{config.command[1]} does not start: {ran}` end
-	return if ran.ok then nil else said(ran)
+	return if ran.ok then nil else said(ran, 3000)
 end
 
 local function runAll(config: Config, jobs: { Job }): { Result }
@@ -432,7 +432,7 @@ local function runAll(config: Config, jobs: { Job }): { Result }
 	local ran = host.run(arguments)
 	for index, ready in waiting do
 		local result = collect(config, ready)
-		if not ran.ok and not result.ok and result.stage == "reply" then result = failure("run", said(ran)) end
+		if not ran.ok and not result.ok and result.stage == "reply" then result = failure("run", said(ran, 600)) end
 		results[index] = result
 	end
 	return results

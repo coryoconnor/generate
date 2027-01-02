@@ -259,7 +259,9 @@ end
 local function goOn(folder: string, work: Workflow.Work)
 	local progress = advanced(folder, work)
 	report(progress.work)
-	if progress.state == "failed" then error(`{progress.step} failed: {progress.reason}`, 0) end
+	if progress.state == "failed" then
+		error(`{progress.step} failed: {progress.reason}\nonce that is put right, go on with: run {work.order.id}`, 0)
+	end
 	if progress.state == "waiting" then
 		print(`waiting: {progress.reason}`)
 		local briefed = briefOf(folder, work.workflow)

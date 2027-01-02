@@ -40,7 +40,7 @@ local plan = Generate.plan(brief, {
     { id = "candidate", operation = "generate" },
     { id = "review", operation = "review", dependsOn = { "candidate" } },
 })
-assert(plan.briefId == brief.id)
+print(`{plan.briefId} has {#plan.stages} stages`)
 ```
 
 The plan binds ordered stages to the brief. The consumer supplies execution and authority.
@@ -49,13 +49,17 @@ The [API reference](docs/api.md) covers record construction and delivery.
 ## Install
 
 Generate installs with Lute's package manager and needs Lute `1.0.1-nightly.20261120` or newer.
-Pin an exact commit in your `pkg.luau`:
+[Rokit](https://github.com/rojo-rbx/rokit#installation) installs Lute. In a project that has no `rokit.toml`, run
+`rokit init` first. Then run `rokit add luau-lang/lute@1.0.1-nightly.20261219`.
+
+Pin an exact commit in your `pkg.luau`. `<address>` is the address of the repository you are reading, such as
+`https://github.com/<owner>/generate`. `git ls-remote <address> HEAD` prints its newest commit:
 
 ```luau
 return {
 	package = {
 		dependencies = {
-			generate = { sourceKind = "github", source = "https://github.com/voidmeld/generate", rev = "<commit>" },
+			generate = { sourceKind = "github", source = "<address>", rev = "<commit>" },
 		},
 	},
 }
@@ -77,6 +81,7 @@ explains how to connect tools.
 | --- | --- |
 | Run the first fixture | [Quickstart](docs/quickstart.md) |
 | Find public calls, returns and failures | [API reference](docs/api.md) |
+| Make a picture from words on this computer | [Your first picture](docs/first-picture.md) |
 | Make an asset in one command, or with reviews | [Workflows](docs/workflows.md) |
 | Connect tools and Roblox operations | [Adapters](docs/adapters.md) |
 | Create an Open Cloud key and map its headers | [Credentials](docs/credentials.md) |

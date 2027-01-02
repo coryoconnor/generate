@@ -4,13 +4,15 @@
 
 ## Run the examples
 
+To make a real picture, see [your first picture](first-picture.md). The examples below need no model.
+
 In a clone, run `rokit install`, `lute setup` and `lute pkg install --vendor`. The examples run offline with local hosts, providers and transports. Replace relative imports such as `../src/core` with `@generate/src/core` in your project. Consumers supply execution and authority.
 
 | Task | Run |
 | --- | --- |
 | Print a brief-bound plan fingerprint | `lute run examples/quickstart.generate.luau` |
 | Describe ordered stages with a publication and its rollback | `lute run examples/modular-wall.generate.luau` |
-| Make a model from words and trace it back to them | `lute run examples/compute-job.luau` |
+| Trace a model back to its words, with a stand-in for the tools | `lute run examples/compute-job.luau` |
 | Run one order straight through, then with a director | `lute run examples/workflow.luau` |
 | Keep review-bound revision history | `lute run examples/candidate-revision.luau` |
 | Measure an artifact and stage a blind review packet | `lute run examples/image-tools.luau` |

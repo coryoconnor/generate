@@ -73,9 +73,18 @@ def filled(items, job):
             for item in items for level, fields in levels.items()]
 
 
+def loaded(path, hint=""):
+    if not path.is_file():
+        raise SystemExit(f"there is no {path}{hint}")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise SystemExit(f"{path} is not valid JSON: {error}")
+
+
 def request_for(kind, job, source):
     source = pathlib.Path(source)
-    request = json.loads((source / "request.json").read_text(encoding="utf-8"))
+    request = loaded(source / "request.json", "; docs/first-picture.md shows one")
     items, names = filled(request.get("items") or [], job), set()
     models = {**job.get("models", {}), **request.get("models", {})}
     if not items:

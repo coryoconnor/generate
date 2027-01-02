@@ -12,6 +12,7 @@ return table.freeze {
 	"tests/blender.lute.verify.luau",
 	"tests/cloud-contracts.lute.verify.luau",
 	"tests/compute-library.lute.verify.luau",
+	"tests/compute-ready.lute.verify.luau",
 	"tests/compute.lute.verify.luau",
 	"tests/consumer-lint.lute.verify.luau",
 	"tests/core.verify.luau",
