@@ -36,7 +36,7 @@ return {
 			verify = {
 				sourceKind = "github",
 				source = "https://github.com/coryoconnor/verify",
-				rev = "72164b8599d87f86c85be6c6168827f2ffa2a8f8",
+				rev = "cd0632f1d83278839f3ddf01ba5dfcd92111bf38",
 			},
 		},
 	},
