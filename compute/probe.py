@@ -4,7 +4,7 @@ import os
 import pathlib
 import sys
 
-OPTIONAL = ("comfyui-workflow-templates", "comfyui-embedded-docs")
+OPTIONAL = ("comfyui-workflow-templates", "comfyui-embedded-docs", "alembic", "SQLAlchemy", "blake3", "simpleeval")
 
 
 def needs(home):

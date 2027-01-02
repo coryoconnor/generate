@@ -37,6 +37,8 @@ def settled(environment):
     if given.get("COMFY_HOME") and "COMFY_PYTHON" not in given:
         if python := python_of(pathlib.Path(given["COMFY_HOME"]).resolve()):
             given["COMFY_PYTHON"] = str(python)
+    if program := shutil.which(given.get("COMFY_PYTHON") or "", path=given.get("PATH")):
+        given["COMFY_PYTHON"] = os.path.abspath(program)
     return given
 
 
@@ -54,7 +56,7 @@ def unset(environment):
 
 def asked(work, environment, wanted):
     home = pathlib.Path(environment["COMFY_HOME"]).resolve()
-    command = [shutil.which(environment["COMFY_PYTHON"], path=environment.get("PATH")), str(PROBE), str(home),
+    command = [environment["COMFY_PYTHON"], str(PROBE), str(home),
                json.dumps(wanted), work.job["models"].get("family", ""),
                *shlex.split(environment.get("COMFY_ARGUMENTS", ""))]
     try:
@@ -89,7 +91,7 @@ def unfound(work, environment, wanted):
         if not states or any(state["state"] == "whole" for state in states):
             continue
         if called := next((state["called"] for state in states if state["state"] == "misnamed"), None):
-            yield f"ComfyUI calls a model {called}; write it that way in the settings"
+            yield f"ComfyUI calls a model {json.dumps(called)}; write it that way in the settings"
             continue
         short.update(name for _, name in names)
         if broken := next((state for state in states if state["state"] == "broken"), None):

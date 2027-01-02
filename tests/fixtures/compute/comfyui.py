@@ -4,7 +4,7 @@ import sys
 
 HERE, more = pathlib.Path(__file__).resolve().parent, []
 PARTS = {
-    "requirements.txt": "stand-in>=1\n\n#non essential dependencies:\nno-such-thing\n",
+    "requirements.txt": "stand-in>=1\nalembic\n\n#non essential dependencies:\nno-such-thing\n",
     "stand_in-1.0.dist-info/METADATA": "Metadata-Version: 2.1\nName: stand-in\nVersion: 1.0\n",
     "nodes.py": "TYPES = ['stable_diffusion', 'flux3']\n",
     "comfy/options.py": "def enable_args_parsing():\n    pass\n",

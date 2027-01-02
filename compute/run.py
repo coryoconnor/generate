@@ -17,6 +17,7 @@ def settings_from(path):
             value[part] = {}
         if not isinstance(value.get(part), dict):
             raise SystemExit(f"{path} has no `{part}`")
+        value[part] = {name: {} if fields == [] else fields for name, fields in value[part].items()}
     local = path.with_name("local.json")
     if local.exists():
         private = loaded(local)

@@ -16,7 +16,7 @@ NEEDS = ("TRELLIS_HOME", "TRELLIS_WEIGHTS")
 
 
 def environment_for(work):
-    given = {**os.environ, **work.place.get("environment", {})}
+    given = {**os.environ, **(work.place.get("environment") or {})}
     return comfyui.settled(given) if work.tool in comfyui.ROLES else given
 
 

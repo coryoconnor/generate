@@ -126,13 +126,16 @@ describe("readiness and film", function()
 		fs.writeStringToFile(home .. "/models/text_encoders/Deep/d.bin", "model")
 		fs.writeStringToFile(home .. "/models/text_encoders/e.gguf", "model")
 		models.text = "deep/d.bin"
-		asks(false, "ComfyUI calls a model Deep", "write it that way")
+		asks(false, 'ComfyUI calls a model "Deep', "write it that way")
 		models.text = "e.gguf"
 		asks(false, "no model e.gguf")
 		models.text, models.family = "b.bin", "flux9"
 		asks(false, "does not know the model family flux9")
 		fs.removeDirectory(home .. "/stand_in-1.0.dist-info", { recursive = true })
-		asks(false, "python has no stand-in, which ComfyUI needs")
+		asks(false, "has no stand-in, which ComfyUI needs")
+		local same = "import os, sys; sys.path.insert(0, 'compute'); import comfyui; "
+			.. "print(os.path.isabs(comfyui.settled({**os.environ, 'COMFY_PYTHON': 'python'})['COMFY_PYTHON']))"
+		expect(process.run({ "python", "-B", "-c", same }).stdout):toContain "True"
 		environment.COMFY_HOME = root
 		asks(false, "which is not ComfyUI")
 		environment.COMFY_HOME, environment.COMFY_PYTHON = nil, nil
@@ -156,6 +159,8 @@ describe("readiness and film", function()
 		refuses("is not valid JSON", "--settings", root .. "/broken.json")
 		fs.writeStringToFile(root .. "/broken.json", "{}")
 		refuses("has no `cap`", "--settings", root .. "/broken.json")
+		fs.writeStringToFile(root .. "/broken.json", '{"cap":[],"services":{"den":[]},"jobs":{"paint":[]}}')
+		refuses("name no service for paint", "--settings", root .. "/broken.json", "--ready")
 		refuses("compute.md shows one", `{root}/in={root}/out`)
 		fs.createDirectory(root .. "/in")
 		local wrong: { [string]: string } =
