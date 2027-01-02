@@ -21,18 +21,28 @@ end
 
 local function move(from: string, to: string) fs.move(from, to) end
 
-local function read(path: string): string
-	local bytes = buffer.create(fs.metadata(path).size)
-	local file = fs.open(path, "r")
-	local at, size = 0, buffer.len(bytes)
-	while at < size do
-		local count = fs.readIntoBuffer(file, bytes, at, size - at, at)
-		if count == 0 then break end
+local function whole(size: number, take: (buffer, number, number) -> number): string
+	local bytes, at = buffer.create(size + 1), 0
+	while true do
+		local count = take(bytes, at, buffer.len(bytes) - at)
+		if count == 0 then return buffer.readstring(bytes, 0, at) end
 		at += count
+		if at < buffer.len(bytes) then continue end
+		local larger = buffer.create(at * 2)
+		buffer.copy(larger, 0, bytes)
+		bytes = larger
 	end
+end
+
+local function read(path: string): string
+	local file = fs.open(path, "r")
+	local done, result = pcall(
+		whole,
+		fs.metadata(path).size,
+		function(bytes: buffer, at: number, room: number): number return fs.readIntoBuffer(file, bytes, at, room, at) end
+	)
 	fs.close(file)
-	if at < size then error(`only part of {path} could be read`, 0) end
-	return buffer.tostring(bytes)
+	return if done then result else error(`{path}: {result}`, 0)
 end
 
 local function digest(bytes: string): string
@@ -61,4 +71,4 @@ local function hold(folder: string, action: () -> ())
 	if not done then error(problem, 0) end
 end
 
-return { ensure = ensure, write = write, move = move, read = read, digest = digest, hold = hold }
+return { ensure = ensure, write = write, move = move, read = read, whole = whole, digest = digest, hold = hold }

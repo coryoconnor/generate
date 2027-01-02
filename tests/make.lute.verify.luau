@@ -4,6 +4,7 @@ local fs = require "@std/fs"
 local json = require "@std/json"
 local process = require "@std/process"
 local Compute = require "../src/compute"
+local Files = require "../compute/files"
 local OrderedJson = require "../src/core/ordered-json"
 local Store = require "../src/store"
 local Test = require "./harness"
@@ -43,6 +44,20 @@ describe("store", function()
 		expect(Store.keep(store, "bytes", "prop/crate/shape-1", "glb", { "three" }).ok):toBe(false)
 		expect(Store.keep(store, "bytes", "prop/crate/shape-1", "glb", {}).ok):toBe(false)
 		expect(Store.fetch(store, "../settings.json", kept.digest, { "one" }).ok):toBe(false)
+	end)
+
+	it("reads a file to its end, whatever size a synced folder reports", function()
+		local text = string.rep("0123456789", 20000)
+		for _, reported in { 0, 7, #text - 1, #text, #text + 50 } do
+			local read = Files.whole(reported, function(bytes: buffer, at: number, room: number): number
+				local count = math.min(room, 65536, #text - at)
+				buffer.writestring(bytes, at, string.sub(text, at + 1, at + count))
+				return count
+			end)
+			expect(read == text):toBe(true)
+		end
+		Files.write("build/make-spec/whole.bin", text)
+		expect(Files.read "build/make-spec/whole.bin" == text):toBe(true)
 	end)
 
 	it("says when a folder is missing or full, and leaves no half file under the real name", function()

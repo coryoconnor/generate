@@ -35,7 +35,7 @@ def main():
         path = inside(target, f"{item['name']}.mp4")
         scene.render.filepath = str(path)
         bpy.ops.render.render(animation=True)
-        if not path.is_file() or not path.stat().st_size:
+        if not path.is_file() or not path.open("rb").read(1):
             raise SystemExit(f"{item['name']}: Blender wrote no film")
         clock.mark(item["name"])
 
