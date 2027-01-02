@@ -48,7 +48,10 @@ local pythonReasons: { [string]: { string } } = {
 		"compute/budget.py",
 		"compute/cloud.py",
 		"compute/common.py",
+		"compute/marks.py",
 		"compute/run.py",
+		"compute/serve.py",
+		"compute/sessions.py",
 		"compute/tools.py",
 	},
 	["Shares the request checks and the choice of tool with the runner"] = {
@@ -60,6 +63,9 @@ local pythonReasons: { [string]: { string } } = {
 		"tests/fixtures/compute/main.py",
 		"tests/fixtures/compute/modal.py",
 		"tests/fixtures/compute/worker.py",
+	},
+	["Drives the spending ledger from many Python processes at once"] = {
+		"tests/fixtures/compute/writers.py",
 	},
 }
 local pythonFiles: { [string]: string } = {}
