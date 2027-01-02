@@ -78,6 +78,7 @@ explains how to connect tools.
 | Run the first fixture | [Quickstart](docs/quickstart.md) |
 | Find public calls, returns and failures | [API reference](docs/api.md) |
 | Make an asset in one command, or with reviews | [Workflows](docs/workflows.md) |
+| Choose how to make icons and other interface art | [Interface art](docs/workflows.md#interface-art) |
 | Connect tools and Roblox operations | [Adapters](docs/adapters.md) |
 | Create an Open Cloud key and map its headers | [Credentials](docs/credentials.md) |
 | Decide which rights facts a brief requires | [Rights policy](docs/rights.md) |

@@ -2,6 +2,8 @@
 
 The [package index](../README.md#generate) maps each import to its [public contract](api.md). Consumers own art direction, authored briefs, credentials, rights policy and final acceptance.
 
+A coding agent on a current frontier model normally operates Generate. The library does not need one: any code can call its API.
+
 - `src/core` binds records without providers, filesystems, engines or scene frameworks. `tools/check-boundary.luau` enforces that separation.
 - `src/audio` and `src/mesh` read bytes without a filesystem or process. Audio checks Ogg checksums and declared lengths. It neither generates audio nor decodes compressed samples.
 - `src/image` separates pixel codecs and deterministic processing from the injected provider.

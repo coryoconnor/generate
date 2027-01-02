@@ -142,6 +142,25 @@ A `folder` place is a folder on this computer. Its path differs on each one, so 
 - Working copies in `scratch` go by themselves when a step finishes. They stay after a failure, so that `run` does not pay again. A file that failed its checks is only there, so look at it before you go on.
 - The history is never removed. Each place has one copy of it, which replaces the one before. A removed version is made again if a later decision needs it, and that can cost money.
 
+## Interface art
+
+Generate covers the picture files that an interface uses, such as icons, symbols and decorative art: making, measuring, review records and delivery. The consumer builds the interface: layout, panels, text, colors, motion, and the fit to each screen and language. Generate does not lay out screens.
+
+These are the defaults. A consumer can choose another method for any piece.
+
+| Piece | Default | How to make it today |
+| --- | --- | --- |
+| Shapes and simple symbols | Draw them with code | Supply the script for a `python` or `script` job, or a maker of your own |
+| Icon of an item that has a 3D model | Render that model | Supply the Blender script for a `script` job. A `preview` is for checking a model, and always has a background. |
+| Painted decoration | Use an image model | The `paint` job, or an [image provider](api.md#image-providers) that you connect |
+| Words | Real text, never part of a picture, except in a logo | The consumer's interface code |
+
+No job makes finished icons. `resize` brings a PNG from any of these to its final size.
+
+The [agent that operates Generate](architecture.md) writes the drawing code and the interface code. Image models only paint pictures. One can also paint a rough picture of a screen to explore a look, but that picture is not shipped as the interface.
+
+Judge the art in the real interface, at its real sizes and on the target devices. Make each of those a view in the brief, with a capture of the interface as evidence in the [packet](terms.md). In a workflow run [from Luau](#from-luau), a maker of your own can take the captures in a step that `judges` the art, and the view is the ID of that step. Models are weaker at judging whether a screen works, so the decision belongs to the consumer's reviewer.
+
 ## From Luau
 
 [`Workflow`](workflow-api.md#workflow) is the engine without the command. Ready-made makers cover Blender recipes and resizing. Supply one for another tool, such as an image provider, Studio or a video model. A maker that needs a person answers `waiting`. The [example](../examples/workflow.luau) runs both ways from one order.
