@@ -74,13 +74,13 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
     "me": { "connector": "hand", "inbox": "~/pictures-to-make" }
   },
   "jobs": {
-    "paint": { "service": "desktop", "models": { "image": "flux3-image-klein-bf16.safetensors", "text": "qwen3vl_4b_bf16.safetensors", "pixels": "flux2-vae.safetensors", "family": "flux3" } },
+    "paint": { "service": "desktop", "models": { "image": "flux-2-klein-4b.safetensors", "text": "qwen_3_4b_fp4_flux2.safetensors", "pixels": "flux2-vae.safetensors", "family": "flux2" }, "ask": { "steps": 4 } },
     "shape": { "service": "desktop" },
     "finish": { "service": "modal", "size": { "cores": 8, "memory_gib": 16, "minutes": 10, "at_once": 5 } }
   },
   "content": {
     "concept": { "paint": { "tool": "midjourney", "service": "me", "flags": "--style raw", "models": { "image": "Midjourney" } } },
-    "pose": { "paint": { "ask": { "width": 1024, "height": 1536, "steps": 20 } } },
+    "pose": { "paint": { "ask": { "width": 1024, "height": 1536 } } },
     "prop": {
       "shape": { "ask": { "full_faces": 200000 } },
       "finish": { "ask": { "pixels": 1024 }, "levels": { "near": { "faces": 8000 }, "mid": { "faces": 3000 }, "far": { "faces": 800, "pixels": 512 } } }
