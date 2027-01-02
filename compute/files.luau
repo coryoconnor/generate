@@ -2,6 +2,8 @@
 
 local crypto = require "@lute/crypto"
 local fs = require "@std/fs"
+local GoogleDrive = require "../src/store/google-drive"
+local Store = require "../src/store"
 
 local function ensure(folder: string)
 	local problem: string? = nil
@@ -45,13 +47,26 @@ local function read(path: string): string
 	return if done then result else error(`{path}: {result}`, 0)
 end
 
-local function digest(bytes: string): string
-	local hash = crypto.digest(crypto.hash.sha256, bytes)
+local function stream(path: string, name: string): string
+	local found, text = pcall(read, `{path}:{name}`)
+	return if found then text else ""
+end
+
+local function hex(hash: buffer): string
 	local pieces: { string } = {}
 	for index = 0, buffer.len(hash) - 1 do
 		table.insert(pieces, string.format("%02x", buffer.readu8(hash, index)))
 	end
 	return table.concat(pieces)
+end
+
+local function digest(bytes: string): string return hex(crypto.digest(crypto.hash.sha256, bytes)) end
+
+local function md5(bytes: string): string return hex(crypto.digest(crypto.hash.md5, bytes)) end
+
+local function onDrive(path: string, bytes: string): Store.Confirmed
+	local id, note = stream(path, "user.drive.id"), stream(path, "user.drive.itemprotostr")
+	return GoogleDrive.arrival(id, note, md5(bytes))
 end
 
 local function hold(folder: string, action: () -> ())
@@ -71,4 +86,14 @@ local function hold(folder: string, action: () -> ())
 	if not done then error(problem, 0) end
 end
 
-return { ensure = ensure, write = write, move = move, read = read, whole = whole, digest = digest, hold = hold }
+return {
+	ensure = ensure,
+	write = write,
+	move = move,
+	read = read,
+	whole = whole,
+	digest = digest,
+	md5 = md5,
+	onDrive = onDrive,
+	hold = hold,
+}

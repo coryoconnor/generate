@@ -263,13 +263,16 @@ describe("one shared service", function()
 		expect(at.log()):toBe ""
 	end)
 
-	local function writers(name: string, mode: string): string
+	local function program(file: string, name: string, ...: string): string
 		local root = "build/batch-spec/" .. name
 		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
-		local ran = process.run { "python", "-B", FIXTURES .. "/writers.py", root .. "/ledger.jsonl", "24", mode }
+		local ran = process.run { "python", "-B", `{FIXTURES}/{file}.py`, root .. "/ledger.jsonl", ... }
 		expect(ran.stderr):toBe ""
 		return ran.stdout
 	end
+
+	local function writers(name: string, mode: string): string return program("writers", name, "24", mode) end
+	local function runners(name: string): string return program("runners", name, name) end
 
 	it(
 		"gives back what a job that was cut off could not have spent",
@@ -286,11 +289,26 @@ describe("one shared service", function()
 	it("clears a lock that a crash left, and stops a job that waits when told", function()
 		expect(writers("abandoned", "abandoned")):toBe "went on"
 		expect(writers("stopped", "stopped")):toBe "stopped before it started"
-		expect(writers("opening", "opening")):toBe "two closed, stopped before it started, one closed, "
+		expect(runners "opening"):toBe "two closed, stopped before it started, one closed, "
+	end)
+
+	it(
+		"closes a session that opens while the runner is interrupted",
+		function() expect(runners "late"):toBe "1 closed" end
+	)
+
+	it("says at once that the service is busy, before the job that waits is made", function()
+		local at = room("busy", { full = "build/batch-spec/busy/full", at_once = 1 })
+		host({}).write(at.root .. "/full", "1")
+		at.write("orders.json", { orders = { order("hut", nil, "single") } })
+		local _, said = at.batch("--settings", at.root .. "/settings.json")
+		local told = assert(string.find(said, "the service is busy", 1, true), said)
+		assert(told < assert(string.find(said, "made in", 1, true), said), "it was said too late")
+		expect(said):toContain "1 done"
 	end)
 
 	it("goes on after the computer sleeps or the bill cannot be read for a moment", function()
-		expect(writers("woken", "woken")):toBe "1 job after a sleep, then over, True"
+		expect(runners "woken"):toBe "1 job after a sleep, then over, True"
 		expect(writers("offline", "offline")):toContain "held"
 		expect(writers("freed", "freed")):toBe "at once"
 	end)

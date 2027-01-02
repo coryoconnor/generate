@@ -30,6 +30,7 @@ export type Removal = Types.Removal
 export type Reply = Types.Reply
 export type Standing = Types.Standing
 export type Status = Types.Status
+export type Original = Types.Original
 export type Step = Types.Step
 export type View = Types.View
 export type Work = Types.Work
@@ -362,6 +363,7 @@ return table.freeze {
 	views = State.views,
 	stopped = State.stopped,
 	items = Keep.items,
+	arrivals = Keep.arrivals,
 	tidy = Keep.tidy,
 	encode = encode,
 	decode = decode,

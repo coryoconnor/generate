@@ -42,6 +42,10 @@ def odd(place, answer):
 def run(work, pairs):
     @contextlib.contextmanager
     def opened():
+        full = pathlib.Path(work.place.get("full") or "no-such-file")
+        if full.exists():
+            full.unlink()
+            raise TimeoutError("no more computers")
         if work.place.get("opens"):
             with open(work.place["opens"], "a", encoding="utf-8") as opens:
                 opens.write("open\n")

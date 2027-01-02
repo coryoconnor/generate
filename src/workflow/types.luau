@@ -80,6 +80,13 @@ export type Logged = { type: "logged", at: number, place: string, name: string, 
 export type Event = Made | Decided | Kept | Cleared | Logged
 export type Standing = "used" | "waiting" | "spare" | "replaced" | "dropped" | "unusable" | "abandoned" | "removed"
 export type Item = { made: Made, standing: Standing, places: { string } }
+export type Original = {
+	place: string,
+	name: string,
+	since: number,
+	arrival: Store.Arrival,
+	problem: string?,
+}
 export type Removal = { path: string, place: string?, why: string, bytes: number, problem: string? }
 export type Work = { schemaVersion: number, workflow: Workflow, order: Order, events: { Event } }
 export type Status = "blocked" | "make" | "review" | "stuck" | "done"

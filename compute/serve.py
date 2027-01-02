@@ -76,9 +76,12 @@ def main(folder):
         for thread in going:
             with contextlib.suppress(KeyboardInterrupt):
                 thread.join()
+        sessions.shared.close()
 
 
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
-    main(pathlib.Path(sys.argv[1]))
+    place = pathlib.Path(sys.argv[1])
+    with (place / "said").open("a", encoding="utf-8", buffering=1) as said, contextlib.redirect_stdout(said):
+        main(place)

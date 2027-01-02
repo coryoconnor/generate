@@ -51,47 +51,6 @@ if sys.argv[3] == "stopped":
     except SystemExit as stopped:
         print(stopped, end="")
     raise SystemExit
-if sys.argv[3] == "woken":
-    import serve
-
-    folder, asked = path.parent / "runner", []
-    folder.mkdir(parents=True)
-    alive, serve.SECOND_LOOK, serve.one = folder / "alive", 1, asked.append
-    alive.write_text("")
-    (folder / "1.ask").write_text("[]")
-    os.utime(alive, (1, 1))
-    threading.Timer(0.3, alive.touch).start()
-    threading.Timer(2, (folder / "stop").touch).start()
-    serve.serve(folder, [])
-    (folder / "stop").unlink()
-    os.utime(alive, (1, 1))
-    serve.serve(folder, [])
-    alive.unlink()
-    try:
-        serve.main(folder)
-    except FileNotFoundError:
-        print(f"{len(asked)} job after a sleep, then over, {budget.stopping.is_set()}", end="")
-    raise SystemExit
-if sys.argv[3] == "opening":
-    import contextlib
-
-    import sessions
-
-    @contextlib.contextmanager
-    def opened(name):
-        if name == "two":
-            budget.stopping.set()
-        yield name
-        print(f"{name} closed, ", end="")
-
-    held = sessions.Sessions()
-    held.call("one", lambda: opened("one"), TimeoutError, ())
-    try:
-        held.call("two", lambda: opened("two"), TimeoutError, ())
-    except SystemExit as stopped:
-        print(f"{stopped}, ", end="")
-    held.close()
-    raise SystemExit
 if sys.argv[3] == "offline":
     bills, budget.AGAIN = iter([0, ConnectionError("no network"), 0]), 1
 

@@ -236,6 +236,15 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		Files.write(folder .. "/alive", tostring(last))
 	end
 	local jobs = here .. "/run.py"
+	local heard = 0
+	local function listen()
+		local there, text = pcall(Files.read, folder .. "/said")
+		if not there then return end
+		for line in string.gmatch(string.sub(text, heard + 1), "([^\n]*)\n") do
+			print((string.gsub(line, "\r$", "")))
+		end
+		heard = #(string.match(text, "^.*\n") or "")
+	end
 	beat()
 	task.spawn(function()
 		local ran, result = pcall(run, { python, here .. "/serve.py", folder })
@@ -245,6 +254,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 	task.spawn(function()
 		while stopped == nil and not fs.exists(folder .. "/stop") do
 			if os.time() - last >= 5 then beat() end
+			listen()
 			task.wait(0.2)
 		end
 	end)
@@ -290,6 +300,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		while stopped == nil do
 			task.wait(0.1)
 		end
+		listen()
 		pcall(function() fs.removeDirectory(folder, { recursive = true }) end)
 	end
 	return asked, finish

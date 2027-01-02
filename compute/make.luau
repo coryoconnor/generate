@@ -30,6 +30,7 @@ local USAGE = [[usage: lute run compute/make.luau <command> [options]
   batch <orders.json>                             start or go on with many at once
   list                                            say where all the work stands, and its size
   files <id>                                      say what each file is for, and where it is
+  arrivals [id]                                   say which originals have not arrived, and since when
   tidy <id>                                       say what is no longer needed; --yes removes it
 
   name=value is seed=7, metres=1.2, or a number of one step such as finish.faces=5000
@@ -114,6 +115,12 @@ local function named(part: string): { [string]: { [string]: unknown } }
 	return merged
 end
 
+local function free(path: string): number?
+	local ask = "import shutil, sys; room = shutil.disk_usage(sys.argv[1]); print(room.free if room.total else '')"
+	local ran, answer = pcall(runOne, { python, "-c", ask, path })
+	return if ran and answer.ok then tonumber((string.gsub(answer.stdout, "%s", ""))) else nil
+end
+
 local function store(): Store.Store
 	local places: { [string]: Store.Place } = {}
 	for name, place in named "store" do
@@ -122,10 +129,18 @@ local function store(): Store.Store
 			error(`the place {name} is not a folder, and nothing else keeps files`, 0)
 		end
 		if type(where) ~= "string" then error(`the place {name} names no folder`, 0) end
-		places[name] = Store.folder(
-			home(where),
-			{ exists = fs.exists, read = read, write = write, move = move, remove = fs.remove }
-		)
+		if place.confirm ~= nil and place.confirm ~= "google-drive" then
+			error(`the place {name} can confirm only with google-drive`, 0)
+		end
+		places[name] = Store.folder(home(where), {
+			exists = fs.exists,
+			read = read,
+			write = write,
+			move = move,
+			remove = fs.remove,
+			free = free,
+			arrived = if place.confirm then Files.onDrive else nil,
+		})
 	end
 	return { digest = digest, places = places }
 end
@@ -427,6 +442,15 @@ local function main()
 	if action == "batch" and #words == 2 then
 		if not batch(words[2]) then process.exit(1) end
 		return
+	end
+	if action == "arrivals" and #words <= 2 then
+		local usual = settingsPath
+		local function ask(folder: string): { Workflow.Original }
+			local remembered = folder .. "/settings.txt"
+			settingsPath = if options.settings == nil and fs.exists(remembered) then read(remembered) else usual
+			return Workflow.arrivals(configFor(folder), stored(folder))
+		end
+		return Leftovers.arrivals(root, words[2], os.time(), ask)
 	end
 	local id = words[if action == "new" then 3 else 2]
 	if action == nil or id == nil or string.find(id, "^%w[%w_-]*$") == nil then error(USAGE, 0) end

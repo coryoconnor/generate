@@ -5,6 +5,7 @@ local json = require "@std/json"
 local process = require "@std/process"
 local Compute = require "../src/compute"
 local Files = require "../compute/files"
+local GoogleDrive = require "../src/store/google-drive"
 local OrderedJson = require "../src/core/ordered-json"
 local Store = require "../src/store"
 local Test = require "./harness"
@@ -85,6 +86,48 @@ describe("store", function()
 		local kept = keep()
 		assert(kept.ok, if kept.ok then "" else kept.reason)
 		expect(files["drive/" .. kept.name]):toBe "a master"
+	end)
+
+	it("says before it writes that a place has too little room", function()
+		local files: { [string]: string } = {}
+		local room: number? = 7
+		local place = Store.folder("drive", {
+			exists = function(path: string): boolean return path == "drive" or files[path] ~= nil end,
+			read = function(path: string): string return files[path] end,
+			write = function(path: string, bytes: string) files[path] = bytes end,
+			move = function(from: string, to: string)
+				files[to], files[from] = files[from], nil
+			end,
+			remove = function(path: string) files[path] = nil end,
+			free = function(): number? return room end,
+		})
+		local store: Store.Store = { digest = sha256, places = { drive = place } }
+		local function keep(): Store.Kept return Store.keep(store, "a master", "crate", "glb", { "drive" }) end
+		local full = keep()
+		assert(not full.ok and string.find(full.reason, "make room there first", 1, true), "it was not refused")
+		expect(next(files)):toBe(nil)
+		room = nil
+		expect(keep().ok):toBe(true)
+	end)
+
+	it("takes Google Drive at its word only when its checksum is that of the file", function()
+		local sum = Files.md5 "a master"
+		expect(sum):toBe "c31d338cc5e2cfa26e05a4e28279aeb7"
+		local there = `id: "1WS"\ntitle: "a"\ntrashed: false\nmd5_checksum: "{sum}"\nserver_create_date_millis: 17`
+		local says = {
+			[there] = "arrived",
+			[string.gsub(there, sum, "0" .. string.sub(sum, 2))] = "unknown",
+			[string.gsub(there, "trashed: false", "trashed: true")] = "unknown",
+			[string.gsub(there, "\nserver.*", "")] = "unknown",
+			[string.gsub(there, '"1WS"', '"another"')] = "unknown",
+			[there .. "\noffline_data {\n  local_only: true\n}"] = "waiting",
+			[""] = "unknown",
+		}
+		for note, expected in says do
+			expect(GoogleDrive.arrival("1WS", note, sum)):toBe(expected)
+		end
+		expect(GoogleDrive.arrival("local-679", 'id: "local-679"', sum)):toBe "waiting"
+		expect(GoogleDrive.arrival("", "", sum)):toBe "unknown"
 	end)
 end)
 
@@ -235,6 +278,28 @@ describe("the make command", function()
 		end
 		expect(models):toBe(1)
 		expect(histories >= 1):toBe(true)
+		expectSays(make("arrivals", "crate"), true, "2 saved on this computer")
+		local function confirm(with: string)
+			local shelf = { folder = root .. "/shelf", confirm = with }
+			real.write(root .. "/local.json", json.serialize { store = { shelf = shelf } })
+		end
+		confirm "hope"
+		expectSays(make "arrivals", true, "can confirm only with google-drive")
+		confirm "google-drive"
+		expectSays(make("arrivals", "crate"), true, "2 can't tell")
+		for _, entry in fs.listDirectory(`{root}/shelf/prop/{marked[1].name}`) do
+			local path = `{root}/shelf/prop/{marked[1].name}/{entry.name}`
+			local sum = Files.md5(Files.read(path))
+			local shape = string.find(entry.name, "shape", 1, true) ~= nil
+			real.write(path .. ":user.drive.id", if shape then "local-5" else "1WS")
+			real.write(
+				path .. ":user.drive.itemprotostr",
+				`id: "1WS"\nmd5_checksum: "{sum}"\nserver_create_date_millis: 17\n`
+			)
+		end
+		expectSays(make "arrivals", true, "1 arrived, 1 still waiting")
+		expectSays(make "arrivals", true, "still waiting just now")
+		real.write(root .. "/local.json", json.serialize { store = { shelf = { folder = root .. "/shelf" } } })
 		real.write(root .. "/made/crate/busy", "yesterday")
 		expectSays(make("run", "crate"), false, "worked on since yesterday")
 		expectSays(make("tidy", "crate", "--yes"), false, "worked on since yesterday")

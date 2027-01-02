@@ -3,7 +3,7 @@ import json
 import threading
 import time
 
-from budget import pause, stopping
+from budget import pause, stopping, tell
 
 AN_HOUR = (5, 15, 30, *[60] * 60)
 
@@ -13,7 +13,7 @@ def patiently(action, busy, waits=(5, 15, 30, 60)):
         try:
             return action()
         except busy:
-            print(f"the service is busy; trying again in {wait} s", flush=True)
+            tell(f"the service is busy; trying again in {wait} s")
             pause(wait)
     return action()
 
