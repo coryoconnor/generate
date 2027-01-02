@@ -19,7 +19,7 @@ The workflow knows no tool, and the store knows no workflow. You can use either 
 lute run compute/make.luau new prop barrel "a small oak barrel" metres=0.9
 ```
 
-With no `--settings`, this uses [`compute/quick.json`](../compute/quick.json): one picture, one model, one game-size GLB, all on this computer, with no stops. It needs the [tools of those jobs](compute.md): ComfyUI with its models, TRELLIS.2 and Blender. Set `COMFY_HOME`, `COMFY_PYTHON`, `TRELLIS_HOME` and `TRELLIS_WEIGHTS`, or copy the file and put a `local.json` beside it. From an installed package, use its path under `.lpm/`.
+With no `--settings`, this uses [`compute/quick.json`](../compute/quick.json): one picture, one model, one game-size GLB, all on this computer, with no stops. It needs the [tools of those jobs](compute.md): ComfyUI with its models, TRELLIS.2 and Blender. [Your first picture](first-picture.md) covers ComfyUI, and makes a picture alone. Set `TRELLIS_HOME` and `TRELLIS_WEIGHTS`, or copy the file and put a `local.json` beside it. From an installed package, use its path under `.lpm/`.
 
 The work is saved in `made/<id>` after every result, so you can close everything and go on later. A job that finished just before a crash is picked up, not made again. Later commands remember the settings file. `show` lists each version and its file. Run the command with no words to see the rest: `approve`, `again`, `change`, `drop`, `stop`, `adopt` and `run`.
 
@@ -155,6 +155,25 @@ Add `"confirm": "google-drive"` to a `folder` place that Google Drive for deskto
 - `list` shows all the work, its size and how long it has been quiet. It marks unfinished work as perhaps abandoned after 30 days. It never stops or removes anything: a person does that with `stop`, then `tidy`.
 - Working copies in `scratch` go by themselves when a step finishes. They stay after a failure, so that `run` does not pay again. A file that failed its checks is only there, so look at it before you go on.
 - The history is never removed. Each place has one copy of it, which replaces the one before. A removed version is made again if a later decision needs it, and that can cost money.
+
+## Interface art
+
+Generate covers the picture files that an interface uses, such as icons, symbols and decorative art: making, measuring, review records and delivery. The consumer builds the interface: layout, panels, text, colors, motion, and the fit to each screen and language. Generate does not lay out screens.
+
+These are the defaults. A consumer can choose another method for any piece.
+
+| Piece | Default | How to make it today |
+| --- | --- | --- |
+| Shapes and simple symbols | Draw them with code | Supply the script for a `python` or `script` job, or a maker of your own |
+| Icon of an item that has a 3D model | Render that model | Supply the Blender script for a `script` job. A `preview` is for checking a model, and always has a background. |
+| Painted decoration | Use an image model | The `paint` job, or an [image provider](api.md#image-providers) that you connect |
+| Words | Real text, never part of a picture, except in a logo | The consumer's interface code |
+
+No job makes finished icons. `resize` brings a PNG from any of these to its final size. It reads 8-bit RGB or RGBA only, so save a palette, greyscale or 16-bit PNG as one of those first.
+
+The [agent that operates Generate](architecture.md) writes the drawing code and the interface code. Image models only paint pictures. One can also paint a rough picture of a screen to explore a look, but that picture is not shipped as the interface.
+
+Judge the art in the real interface, at its real sizes and on the target devices. Make each of those a view in the brief, with a capture of the interface as evidence in the [packet](terms.md). In a workflow run [from Luau](#from-luau), a maker of your own can take the captures in a step that `judges` the art, and the view is the ID of that step. Each capture must list the judged art in its derivation's `parents`, or `Workflow.receipt` raises an error. Models are weaker at judging whether a screen works, so the decision belongs to the consumer's reviewer.
 
 ## From Luau
 

@@ -10,6 +10,8 @@ A [workflow](workflows.md) runs these jobs one after another. Call one alone thr
 
 The caller names a kind of job and its content. The settings file chooses the tool, the service and the numbers, so no caller changes when those do.
 
+For icons and other interface pictures, first choose [how to make each piece](workflows.md#interface-art).
+
 | Kind | Makes | Tool |
 | --- | --- | --- |
 | `paint` | A PNG from a prompt and optional reference pictures | `flux` (ComfyUI and a FLUX model), or `midjourney` by hand |

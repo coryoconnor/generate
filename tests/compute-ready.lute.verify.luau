@@ -158,7 +158,9 @@ describe("readiness and film", function()
 		refuses("has no `cap`", "--settings", root .. "/broken.json")
 		refuses("compute.md shows one", `{root}/in={root}/out`)
 		fs.createDirectory(root .. "/in")
-		for text, words in { ["[]"] = "not a JSON object", ['{"items":[1]}'] = "a list of JSON objects" } do
+		local wrong: { [string]: string } =
+			{ ["[]"] = "not a JSON object", ['{"items":[1]}'] = "a list of JSON objects" }
+		for text, words in wrong do
 			fs.writeStringToFile(root .. "/in/request.json", text)
 			refuses(words, `{root}/in={root}/out`)
 		end
