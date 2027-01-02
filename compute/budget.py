@@ -33,6 +33,12 @@ def pause(seconds):
         raise SystemExit("stopped before it started")
 
 
+def tell(kind, text, said={}):
+    if time.monotonic() - said.get(kind, -60) >= 60:
+        said[kind] = time.monotonic()
+        print("waiting: " + " ".join(text.split())[:300], flush=True)
+
+
 def insisted(ask, wait, patience=3600):
     until = time.monotonic() + patience
     while True:
@@ -41,7 +47,7 @@ def insisted(ask, wait, patience=3600):
         except Exception as error:
             if time.monotonic() > until:
                 raise
-            print(f"the bill could not be read ({error}); trying again in {wait} s", flush=True)
+            tell("bill", f"the bill cannot be read, so new jobs try again for up to an hour: {error}")
             pause(wait)
 
 

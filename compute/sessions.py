@@ -3,7 +3,7 @@ import json
 import threading
 import time
 
-from budget import pause, stopping
+from budget import pause, stopping, tell
 
 AN_HOUR = (5, 15, 30, *[60] * 60)
 
@@ -13,7 +13,7 @@ def patiently(action, busy, waits=(5, 15, 30, 60)):
         try:
             return action()
         except busy:
-            print(f"the service is busy; trying again in {wait} s", flush=True)
+            tell("busy", f"the service is busy; trying again in {wait} s")
             pause(wait)
     return action()
 
@@ -26,11 +26,24 @@ def begun(opened, busy, waits):
     return patiently(begin, busy, waits)
 
 
+def shut(running, about, *given):
+    try:
+        running.__exit__(*given or (None, None, None))
+    except Exception as error:
+        why = " ".join(str(error).split())[:200]
+        return f"{about} could not be closed and may still cost money ({why})"
+
+
+def warn(problem):
+    if problem:
+        print("at the end: " + problem, flush=True)
+
+
 class Sessions:
     def __init__(self):
         self.guard, self.locks, self.calls, self.running = threading.Lock(), {}, {}, []
 
-    def call(self, name, opened, busy, waits):
+    def call(self, name, opened, busy, waits, about):
         with self.guard:
             lock = self.locks.setdefault(name, threading.Lock())
         with lock:
@@ -38,9 +51,9 @@ class Sessions:
             if name not in self.calls:
                 running, call = begun(opened, busy, waits)
                 if stopping.is_set():
-                    running.__exit__(None, None, None)
+                    warn(shut(running, about))
                     pause(0)
-                self.running.append(running)
+                self.running.append((running, about))
                 self.calls[name] = call
             return self.calls[name]
 
@@ -51,22 +64,24 @@ class Sessions:
 
     def close(self):
         while self.running:
-            self.running.pop().__exit__(None, None, None)
+            warn(shut(*self.running.pop()))
 
 
 shared = None
 
 
 @contextlib.contextmanager
-def started(work, opened, busy, waits):
+def started(work, opened, busy, waits, look):
+    about = f"the rented session for {work.tool} on {work.service}, which {look},"
     if shared:
         name = json.dumps([work.service, work.tool, work.job["size"]], sort_keys=True)
-        call = shared.call(name, opened, busy, waits)
+        call = shared.call(name, opened, busy, waits, about)
         yield call, lambda: shared.drop(name, call)
         return
     running, call = begun(opened, busy, waits)
+
     with contextlib.ExitStack() as stack:
-        stack.push(running)
+        stack.push(lambda *given: warn(shut(running, about, *given)))
         yield call, lambda: None
 
 

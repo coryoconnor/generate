@@ -2,6 +2,7 @@
 
 local json = require "@std/json"
 local Generate = require "../src/core"
+local Store = require "../src/store"
 local Test = require "./harness"
 local Workflow = require "../src/workflow"
 local sha256 = require "./fixtures/sha256"
@@ -105,6 +106,42 @@ describe("leftovers", function()
 		table.clear(at.calls)
 		expect(Workflow.advance(at.config, again).state):toBe "done"
 		expect(at.calls):toEqual {}
+	end)
+
+	it("counts no original as safe until its place confirms it, and lists those", function()
+		local at = studio()
+		local store = assert(at.config.store)
+		local answer: Store.Confirmed = "waiting"
+		store.places.vault.arrived = function(): Store.Confirmed return answer end
+		local work = pick(at, begin(at), 1)
+		for _, original in Workflow.arrivals(at.config, work) do
+			expect(original.arrival):toBe "waiting"
+		end
+		expect(#Workflow.arrivals(at.config, work)):toBe(4)
+		local doubts: { Store.Confirmed } = { "waiting", "unknown" }
+		for _, unsure in doubts do
+			answer = unsure
+			local _, removals = tidy(at, work, APPLY)
+			assert(at.files["made/paint-1.txt"] and at.files["made/shape-1.txt"], "the only sure copy was removed")
+			expect(removals[1].problem ~= nil):toBe(true)
+		end
+		work = decide(at, work, { step = "paint", action = "again", actor = "director" })
+		work = pick(at, Workflow.advance(at.config, work).work, 4)
+		expect(count(at.vault, "history")):toBe(2)
+		answer = "arrived"
+		work = Workflow.advance(at.config, work).work
+		expect(count(at.vault, "history")):toBe(1)
+		tidy(at, work, APPLY)
+		expect(at.files["made/paint-1.txt"]):toBe(nil)
+		local answers: { [string]: Store.Confirmed } = {}
+		store.places.vault.arrived = function(): Store.Confirmed return answers.none end
+		expect(Workflow.arrivals(at.config, work)[1].arrival):toBe "unknown"
+		store.places.vault.arrived = nil
+		expect(Workflow.arrivals(at.config, work)[1].arrival):toBe "here"
+		table.clear(at.vault)
+		local lost = Workflow.arrivals(at.config, work)[1]
+		expect(lost.arrival):toBe "unknown"
+		assert(string.find(lost.problem or "", "not there", 1, true), lost.problem)
 	end)
 
 	it("removes unused originals only when asked, and never one that the result still uses", function()

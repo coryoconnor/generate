@@ -120,6 +120,37 @@ local function known(config: Types.Config, places: { string }): { string }
 	return result
 end
 
+local function notArrived(store: Store.Store, name: string, bytes: string, place: string): string?
+	local arrival = Store.arrival(store, name, bytes, place)
+	if arrival == "waiting" then return `{name} is still waiting to reach {place}` end
+	return if arrival == "unknown" then `nothing shows that {name} reached {place}` else nil
+end
+
+local function latest(work: Types.Work, place: string): Types.Logged?
+	local found: Types.Logged? = nil
+	for _, event in work.events do
+		if event.type == "logged" and event.place == place then found = event end
+	end
+	return found
+end
+
+local function replaceHistory(config: Types.Config, work: Types.Work, place: string)
+	local store, last = config.store, latest(work, place)
+	if store == nil or last == nil then return end
+	local older: { [string]: string } = {}
+	for _, event in work.events do
+		if event.type == "logged" and event.place == place and event.name ~= last.name then
+			older[event.name] = event.digest
+		end
+	end
+	if next(older) == nil then return end
+	local fetched = Store.fetch(store, last.name, last.digest, { place })
+	if not fetched.ok or notArrived(store, last.name, fetched.bytes, place) then return end
+	for name, digest in older do
+		Store.remove(store, name, digest, place)
+	end
+end
+
 local function history(config: Types.Config, given: Types.Work): Types.Work
 	local work = given
 	local places: { string } = {}
@@ -127,16 +158,12 @@ local function history(config: Types.Config, given: Types.Work): Types.Work
 		if event.type == "kept" and not table.find(places, event.place) then table.insert(places, event.place) end
 	end
 	for _, place in known(config, places) do
-		if not changed(work, place) then continue end
-		local name, digest = keepOne(config, encode(work), labelOf(work, "history"), "json", place)
-		local before = work.events
-		work = with(work, { type = "logged", at = config.now(), place = place, name = name, digest = digest })
-		config.save(work)
-		for _, event in before do
-			if event.type == "logged" and event.place == place and config.store then
-				Store.remove(config.store, event.name, event.digest, place)
-			end
+		if changed(work, place) then
+			local name, digest = keepOne(config, encode(work), labelOf(work, "history"), "json", place)
+			work = with(work, { type = "logged", at = config.now(), place = place, name = name, digest = digest })
+			config.save(work)
 		end
+		replaceHistory(config, work, place)
 	end
 	return work
 end
@@ -173,6 +200,41 @@ local function items(work: Types.Work): { Types.Item }
 	end
 	for _, event in work.events do
 		if event.type == "made" and not current[event.step] and #event.files > 0 then add(event, nil) end
+	end
+	return result
+end
+
+local function arrivals(config: Types.Config, work: Types.Work): { Types.Original }
+	local result: { Types.Original } = {}
+	local store = config.store
+	local function add(place: string, name: string, digest: string, since: number)
+		local original: Types.Original = { place = place, name = name, since = since, arrival = "unknown" }
+		table.insert(result, original)
+		if store == nil or store.places[place] == nil then
+			original.problem = `the settings name no place {place}`
+			return
+		end
+		local fetched = Store.fetch(store, name, digest, { place })
+		if fetched.ok then
+			original.arrival = Store.arrival(store, name, fetched.bytes, place)
+		else
+			original.problem = fetched.reason
+		end
+	end
+	local made: { [string]: Types.Made } = {}
+	for _, event in work.events do
+		if event.type == "made" then made[`{event.step}:{event.number}`] = event end
+		if event.type ~= "kept" then continue end
+		local from = made[`{event.step}:{event.number}`]
+		local _, places = State.held(work, from)
+		if not table.find(places, event.place) then continue end
+		for order, name in event.names do
+			add(event.place, name, from.files[order].artifact.digest, event.at)
+		end
+	end
+	for _, event in work.events do
+		if event.type ~= "logged" or latest(work, event.place) ~= event then continue end
+		add(event.place, event.name, event.digest, event.at)
 	end
 	return result
 end
@@ -251,6 +313,8 @@ local function tidy(
 					if config.store == nil then return "left alone: no store is set up" end
 					local original = Store.fetch(config.store, event.names[order], artifact.digest, { event.place })
 					if not original.ok then return `left alone: {original.reason}` end
+					local problem = notArrived(config.store, event.names[order], original.bytes, event.place)
+					if problem then return `left alone: {problem}` end
 				end
 				if not preview then config.remove(path) end
 				return nil
@@ -305,5 +369,6 @@ return {
 	keep = keep,
 	history = history,
 	items = items,
+	arrivals = arrivals,
 	tidy = tidy,
 }

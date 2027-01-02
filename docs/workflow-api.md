@@ -13,6 +13,7 @@ The [guide](workflows.md) explains how the steps, reviews and places work togeth
 - `Workflow.decide(config, work, decision)` records `approve`, `again`, `change`, `drop` or `stop`, saves, and returns the new work or `nil, reason`. An approval first checks the files that it covers. A decision says `actor`, and can say `context` (`shared` unless given), `blind`, `certainty` and `note`.
 - `Workflow.views(work)` lists each step with its `status` (`blocked`, `make`, `review`, `stuck` or `done`), `candidates`, `chosen` and current `ask`.
 - `Workflow.items(work)` lists each version made with its `standing` and the `places` that keep it. The [labels](workflows.md#what-is-left-and-what-goes) are explained in the guide.
+- `Workflow.arrivals(config, work)` lists each kept original, and the newest history in each place, as `{ place, name, since, arrival, problem? }`.
 - `Workflow.tidy(config, work, { apply, originals })` returns the new work and a list of `{ path, place?, why, bytes, problem? }`, or `nil`, an empty list and the reason. It changes nothing unless `apply` is true. An entry with a `problem` stays.
 - `Workflow.stopped(work)` is true after a `stop` that no later decision took back.
 - `Workflow.encode(work)` and `Workflow.decode(value)` write and check the saved record. A changed history is refused.
@@ -23,7 +24,7 @@ The [guide](workflows.md) explains how the steps, reviews and places work togeth
 
 A `Maker` has `run(call)`. Its optional `fields` are the setting names it knows. Its optional `ready(content)` returns what is missing or `nil`, and is asked once, before anything is made. With `single`, it is asked for one version at a time, so each paid one is saved. `run` returns one list of files for each of `call.options`, already written to their locators, and can name unusable ones in `problems`. `Workflow.advance` checks each file against its digest. `config.tell` hears about progress.
 
-Public types ([src/workflow/init.luau](../src/workflow/init.luau)): `Workflow.Action`, `Workflow.Briefed`, `Workflow.Call`, `Workflow.Config`, `Workflow.Decision`, `Workflow.Event`, `Workflow.Fields`, `Workflow.File`, `Workflow.Input`, `Workflow.Item`, `Workflow.Made`, `Workflow.Maker`, `Workflow.Option`, `Workflow.Order`, `Workflow.Progress`, `Workflow.Removal`, `Workflow.Reply`, `Workflow.Standing`, `Workflow.Status`, `Workflow.Step`, `Workflow.View`, `Workflow.Work`, `Workflow.Workflow`.
+Public types ([src/workflow/init.luau](../src/workflow/init.luau)): `Workflow.Action`, `Workflow.Briefed`, `Workflow.Call`, `Workflow.Config`, `Workflow.Decision`, `Workflow.Event`, `Workflow.Fields`, `Workflow.File`, `Workflow.Input`, `Workflow.Item`, `Workflow.Made`, `Workflow.Maker`, `Workflow.Option`, `Workflow.Order`, `Workflow.Original`, `Workflow.Progress`, `Workflow.Removal`, `Workflow.Reply`, `Workflow.Standing`, `Workflow.Status`, `Workflow.Step`, `Workflow.View`, `Workflow.Work`, `Workflow.Workflow`.
 
 ## Store
 
@@ -32,6 +33,7 @@ Public types ([src/workflow/init.luau](../src/workflow/init.luau)): `Workflow.Ac
 - `Store.keep(store, bytes, label, extension, places)` writes the file to every place that lacks it, reads each copy back, and returns `{ ok, name, digest }` or `{ ok = false, place, reason }`. It never writes over a file.
 - `Store.fetch(store, name, digest, places)` returns the first copy whose bytes match the digest.
 - `Store.remove(store, name, digest, place, preview?)` removes one file if its bytes match the digest, and returns `nil` or the reason it stays. A last argument of `true` only checks.
-- `Store.folder(root, host)` is a place on this computer.
+- `Store.arrival(store, name, bytes, place)` asks a place whether it has the file: `arrived`, `waiting` or `unknown`. It is `here` when the place has no `arrived(name, bytes)` of its own.
+- `Store.folder(root, host)` is a place on this computer. The host can add `free(path)`, the bytes left or `nil`, and `arrived(path, bytes)`.
 
-Public types ([src/store/init.luau](../src/store/init.luau)): `Store.Fetched`, `Store.Folder`, `Store.Kept`, `Store.Place`, `Store.Store`.
+Public types ([src/store/init.luau](../src/store/init.luau)): `Store.Arrival`, `Store.Confirmed`, `Store.Fetched`, `Store.Folder`, `Store.Kept`, `Store.Place`, `Store.Store`.

@@ -22,7 +22,7 @@ export type Host = {
 	stored: (folder: string) -> Workflow.Work,
 	decide: (folder: string, work: Workflow.Work, decision: Workflow.Decision) -> Workflow.Work,
 	advance: (folder: string, work: Workflow.Work, name: string) -> Workflow.Progress,
-	start: () -> () -> (),
+	start: () -> () -> { string },
 	finish: (folder: string, work: Workflow.Work) -> (),
 	criteria: (folder: string, work: Workflow.Work) -> string?,
 }
@@ -226,7 +226,7 @@ local function report(rows: { Row }, seconds: number, path: string)
 	)
 end
 
-local function runner(run: Run, python: string, here: string, folder: string): (Run, () -> ())
+local function runner(run: Run, python: string, here: string, folder: string): (Run, () -> { string })
 	local stopped: string? = nil
 	local count = 0
 	local ready: { [string]: Compute.Ran | "asking" } = {}
@@ -236,6 +236,27 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		Files.write(folder .. "/alive", tostring(last))
 	end
 	local jobs = here .. "/run.py"
+	local heard, listening = 0, false
+	local notes: { string } = {}
+	local function note(text: string)
+		for _, found in Files.notes(text) do
+			table.insert(notes, found)
+		end
+	end
+	local function listen()
+		while listening do
+			task.wait(0.05)
+		end
+		listening = true
+		local there, text = pcall(Files.read, folder .. "/said")
+		for line in string.gmatch(if there then string.sub(text, heard + 1) else "", "([^\n]*)\n") do
+			heard += #line + 1
+			local text = string.gsub(line, "\r$", "")
+			if string.find(text, "^waiting: ") then print(text) end
+			note(text)
+		end
+		listening = false
+	end
 	beat()
 	task.spawn(function()
 		local ran, result = pcall(run, { python, here .. "/serve.py", folder })
@@ -245,6 +266,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 	task.spawn(function()
 		while stopped == nil and not fs.exists(folder .. "/stop") do
 			if os.time() - last >= 5 then beat() end
+			listen()
 			task.wait(0.2)
 		end
 	end)
@@ -259,6 +281,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		end
 		local said = Validation.object(json.deserialize(Files.read(name .. ".done")))
 		if said == nil then return { ok = false, stdout = "", stderr = "the runner gave no answer" } end
+		note(tostring(said.stdout))
 		return { ok = said.ok == true, stdout = tostring(said.stdout), stderr = tostring(said.stderr) }
 	end
 	local busy = false
@@ -285,12 +308,14 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 			task.wait(0.05)
 		end
 	end
-	local function finish()
+	local function finish(): { string }
 		Files.write(folder .. "/stop", "")
 		while stopped == nil do
 			task.wait(0.1)
 		end
+		listen()
 		pcall(function() fs.removeDirectory(folder, { recursive = true }) end)
+		return notes
 	end
 	return asked, finish
 end
@@ -365,9 +390,13 @@ local function run(host: Host, root: string, path: string, answered: string?, de
 	while left > 0 do
 		task.wait(0.1)
 	end
-	finish()
-	host.write(file, Json.value { orders = rows } .. "\n")
+	local notes = finish()
+	local saved, problem = pcall(host.write, file, Json.value { orders = rows } .. "\n")
 	report(rows, os.time() - began, file)
+	for _, note in notes do
+		print(`look at this: {note}`)
+	end
+	if not saved then error(problem, 0) end
 	for _, row in rows do
 		if row.state == "failed" then return false end
 	end

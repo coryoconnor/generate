@@ -17,6 +17,7 @@ type Room = {
 	root: string,
 	write: (name: string, value: unknown) -> (),
 	batch: (...string) -> (boolean, string),
+	make: (...string) -> (boolean, string),
 	log: () -> string,
 }
 
@@ -54,29 +55,31 @@ local function room(name: string, service: Fields?, cap: number?, size: Fields?)
 			judged = { steps = { step("one", { tries = 2, review = "director" }), step "two" } },
 		},
 	})
+	local function make(...: string): (boolean, string)
+		local arguments = { "lute", "run", "compute/make.luau", ... }
+		table.insert(arguments, "--made")
+		table.insert(arguments, root .. "/made")
+		local ran = process.run(arguments, {
+			env = {
+				PYTHONPATH = FIXTURES,
+				PYTHONDONTWRITEBYTECODE = "1",
+				FAKE_WORKER = FIXTURES .. "/worker.py",
+				MODAL_TOKEN_ID = "stand-in",
+				TMP = temporary,
+				TEMP = temporary,
+				TMPDIR = temporary,
+			},
+		})
+		return ran.ok, ran.stdout .. ran.stderr
+	end
 	return {
 		root = root,
 		write = write,
 		log = function(): string
 			return if fs.exists(root .. "/log.txt") then fs.readFileToString(root .. "/log.txt") else ""
 		end,
-		batch = function(...: string): (boolean, string)
-			local arguments = { "lute", "run", "compute/make.luau", "batch", root .. "/orders.json", ... }
-			table.insert(arguments, "--made")
-			table.insert(arguments, root .. "/made")
-			local ran = process.run(arguments, {
-				env = {
-					PYTHONPATH = FIXTURES,
-					PYTHONDONTWRITEBYTECODE = "1",
-					FAKE_WORKER = FIXTURES .. "/worker.py",
-					MODAL_TOKEN_ID = "stand-in",
-					TMP = temporary,
-					TEMP = temporary,
-					TMPDIR = temporary,
-				},
-			})
-			return ran.ok, ran.stdout .. ran.stderr
-		end,
+		make = make,
+		batch = function(...: string): (boolean, string) return make("batch", root .. "/orders.json", ...) end,
 	}
 end
 
@@ -263,13 +266,16 @@ describe("one shared service", function()
 		expect(at.log()):toBe ""
 	end)
 
-	local function writers(name: string, mode: string): string
+	local function program(file: string, name: string, ...: string): string
 		local root = "build/batch-spec/" .. name
 		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
-		local ran = process.run { "python", "-B", FIXTURES .. "/writers.py", root .. "/ledger.jsonl", "24", mode }
+		local ran = process.run { "python", "-B", `{FIXTURES}/{file}.py`, root .. "/ledger.jsonl", ... }
 		expect(ran.stderr):toBe ""
 		return ran.stdout
 	end
+
+	local function writers(name: string, mode: string): string return program("writers", name, "24", mode) end
+	local function runners(name: string): string return program("runners", name, name) end
 
 	it(
 		"gives back what a job that was cut off could not have spent",
@@ -286,11 +292,57 @@ describe("one shared service", function()
 	it("clears a lock that a crash left, and stops a job that waits when told", function()
 		expect(writers("abandoned", "abandoned")):toBe "went on"
 		expect(writers("stopped", "stopped")):toBe "stopped before it started"
-		expect(writers("opening", "opening")):toBe "two closed, stopped before it started, one closed, "
+		expect(runners "opening"):toBe "two closed, stopped before it started, one closed, "
+	end)
+
+	it(
+		"closes a session that opens while the runner is interrupted",
+		function() expect(runners "late"):toBe "1 closed" end
+	)
+
+	it("closes every session though one fails, and says once why jobs wait for the bill", function()
+		local closing = runners "closing"
+		expect(closing):toContain "session three could not be closed and may still cost money (no network)"
+		expect(closing):toContain "two closed, one closed"
+		local told = runners "told"
+		expect(count(told, "\n")):toBe(1)
+		expect(told):toContain "waiting: the bill cannot be read, so new jobs try again for up to an hour: request 0 failed"
+	end)
+
+	it("names a rented session that could not be closed, and how to look, after the report", function()
+		local at = room("sticks", { sticks = true })
+		at.write("orders.json", { orders = { order("hut", nil, "single") } })
+		local ok, said = at.batch("--settings", at.root .. "/settings.json")
+		expect(ok):toBe(true)
+		local done = assert(string.find(said, "1 done", 1, true), said)
+		local told = string.find(
+			said,
+			"look at this: the rented session for python on rival, which the rival page shows",
+			1,
+			true
+		)
+		assert(told and told > done, said)
+		ok, said = at.make("new", "single", "den", "a den", "--settings", at.root .. "/settings.json")
+		expect(ok):toBe(true)
+		expect(said):toContain "look at this: the rented session for python on rival"
+		ok, said = at.make("new", "single", "bad", "a bad", "one.fail=true", "--settings", at.root .. "/settings.json")
+		expect(ok):toBe(false)
+		expect(said):toContain "the job failed"
+		expect(said):toContain "look at this: the rented session for python on rival"
+	end)
+
+	it("says at once that the service is busy, before the job that waits is made", function()
+		local at = room("busy", { full = "build/batch-spec/busy/full", at_once = 1 })
+		host({}).write(at.root .. "/full", "1")
+		at.write("orders.json", { orders = { order("hut", nil, "single") } })
+		local _, said = at.batch("--settings", at.root .. "/settings.json")
+		local told = assert(string.find(said, "the service is busy", 1, true), said)
+		assert(told < assert(string.find(said, "made in", 1, true), said), "it was said too late")
+		expect(said):toContain "1 done"
 	end)
 
 	it("goes on after the computer sleeps or the bill cannot be read for a moment", function()
-		expect(writers("woken", "woken")):toBe "1 job after a sleep, then over, True"
+		expect(runners "woken"):toBe "1 job after a sleep, then over, True"
 		expect(writers("offline", "offline")):toContain "held"
 		expect(writers("freed", "freed")):toBe "at once"
 	end)
@@ -359,7 +411,8 @@ describe("one shared service", function()
 		expect(refusals({}).stderr):toContain "no more computers"
 		local waited = refusals { at_once = 4 }
 		expect(waited.stderr):toBe ""
-		expect(count(waited.stdout, "trying again")):toBe(9)
+		expect(fs.readFileToString(root .. "/full")):toBe "0"
+		expect(count(waited.stdout, "trying again")):toBe(1)
 	end)
 end)
 

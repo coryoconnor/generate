@@ -40,6 +40,7 @@ lute run compute/make.luau batch props.json --settings settings.json
 - A mistake in the file is refused before anything starts. After that, an order that fails or waits leaves the others alone. Run the same command again to go on: finished jobs are not made or paid for again. An order whose words or numbers in the file changed is refused; use `change`, or a new ID.
 - Orders that wait for a review are listed together at the end, with their versions. They are also in `made/props.batch.json`. To answer together, add `"action"` to those orders in that file, with `"number"` or `"ask"` where the [decision](#what-a-review-can-do) needs one, and pass it back with `--answers made/props.batch.json --by NAME`. An answer counts once: it is skipped when its work has moved on. A run without `--answers` stops before it writes over answers in that file.
 - The end also gives the time and cost of each order, and why any failed. The cost is for what was made; the [ledger](compute.md#spending) also has the jobs that failed.
+- While a batch runs, it says when a service whose connector is [`TOGETHER`](compute.md), such as Modal, is busy or cannot give its bill. After the report it names any rented session that could not be closed, and how to check it, because that may keep costing money. A single job says so too, and its files are kept.
 - After a crash, orders can still be marked as busy. When no command and no job from it is still running, add `--unlock`.
 
 ## Directed work
@@ -115,9 +116,22 @@ A `preview` step takes its angles from `turns` in the step. Without them it make
 
 ## Keeping originals
 
-A kept file has a name that a person can read and the start of its SHA-256, such as `prop/crate-3f9a2c71/shape-1-65b0cd492310.glb`. The mark after the ID belongs to one piece of work, so two with the same ID share nothing, and nothing is written over. A copied work folder does share its originals, so start new work instead. The record has the whole digest. Every copy is read back and checked. When the work is done, its history goes beside the files. In a host of your own, read large files in one piece with `fs.readIntoBuffer`, as `compute/make.luau` does, because `fs.readFileToString` takes minutes on a synced drive. The store opens only the paths it builds. It never lists them, and removes one only through `tidy --originals`. If a working file is lost, the next step that needs it fetches the kept one. When one copy is damaged, another is used.
+A kept file has a name that a person can read and the start of its SHA-256, such as `prop/crate-3f9a2c71/shape-1-65b0cd492310.glb`. The mark after the ID belongs to one piece of work, so two with the same ID share nothing, and nothing is written over. A copied work folder does share its originals, so start new work instead. The record has the whole digest. Every copy is read back and checked. When the work is done, its history goes beside the files. In a host of your own, read large files in one piece with `fs.readIntoBuffer`, as `compute/files.luau` does, because `fs.readFileToString` takes minutes on a synced drive. The store opens only the paths it builds. It never lists them, and removes one only through `tidy --originals`. If a working file is lost, the next step that needs it fetches the kept one. When one copy is damaged, another is used.
 
-A `folder` place is a folder on this computer. Its path differs on each one, so put it in `local.json` beside the settings, as `{ "store": { "shelf": { "folder": "D:/masters" } } }`, and let the shared settings give only the name and the connector. Create it once: a folder that is missing, such as a drive that is not connected, is an error and is never made again. So is a full one. The work stops there and goes on with `run`, without making anything again. It can be one that a service such as Google Drive syncs. The check reads the local copy, so it does not prove that the upload finished. Such a folder also passes on deletions, so name a second place outside it. A rented computer is never a place: it holds only the models that its jobs read. Another kind of place is a `Store.Place` of your own, from Luau.
+A `folder` place is a folder on this computer. Its path differs on each one, so put it in `local.json` beside the settings, as `{ "store": { "shelf": { "folder": "D:/masters" } } }`, and let the shared settings give only the name and the connector. Create it once: a folder that is missing, such as a drive that is not connected, is an error and is never made again. So is a full one. The work stops there and goes on with `run`, without making anything again. A place with too little room is refused before anything is written. It can be one that a service such as Google Drive syncs. The check reads the local copy, so it does not prove that the upload finished. [Confirm that separately](#whether-an-original-arrived). Such a folder also passes on deletions, so name a second place outside it. A rented computer is never a place: it holds only the models that its jobs read. Another kind of place is a `Store.Place` of your own, from Luau.
+
+### Whether an original arrived
+
+`arrivals` lists the originals of all work that have not reached their place, and for how long. `arrivals <id>` does so for one. Work never waits for an upload, so ask later. It gives one of these answers:
+
+| Answer | Meaning |
+| --- | --- |
+| `arrived` | The place confirms it, with a checksum of the same bytes |
+| `still waiting` | It is only on this computer so far |
+| `can't tell` | Nothing shows that it arrived, or the kept file is missing or damaged |
+| `saved on this computer` | The place has no way to confirm more than that |
+
+Add `"confirm": "google-drive"` to a `folder` place that Google Drive for desktop syncs on Windows, and to no other folder: a copy of a file takes the notes along. It compares the file with the checksum that Drive notes beside it once the upload is done. Google does not document those notes, so anything that does not fit gives `can't tell`. So does every other system. Until such a place says `arrived`, `tidy` counts nothing there as a good copy, and an older history stays beside the new one.
 
 ## What is left, and what goes
 
@@ -125,7 +139,7 @@ A `folder` place is a folder on this computer. Its path differs on each one, so 
 
 | Label | Meaning | `tidy` |
 | --- | --- | --- |
-| `used` | It is a finished result, or a result came from it | Keeps every result. Removes the working copy of an earlier step only after it reads the original back. |
+| `used` | It is a finished result, or a result came from it | Keeps every result. Removes the working copy of an earlier step only after it reads the original back, and its place [confirms it](#whether-an-original-arrived) where it can. |
 | `waiting` | A decision or a step is still to come | Refuses to run |
 | `spare` | A good version that is not in use, also one from before a change of numbers | Removes |
 | `replaced` | Made from an earlier choice, or by a step that `adopt` took away | Removes |

@@ -1,9 +1,12 @@
 --!strict
 
+export type Confirmed = "arrived" | "waiting" | "unknown"
+export type Arrival = Confirmed | "here"
 export type Place = {
 	put: (name: string, bytes: string) -> (),
 	get: (name: string) -> string?,
 	remove: (name: string) -> (),
+	arrived: ((name: string, bytes: string) -> Confirmed)?,
 }
 export type Store = { digest: (bytes: string) -> string, places: { [string]: Place } }
 export type Kept = { ok: true, name: string, digest: string } | { ok: false, place: string, reason: string }
@@ -14,6 +17,8 @@ export type Folder = {
 	write: (path: string, bytes: string) -> (),
 	move: (from: string, to: string) -> (),
 	remove: (path: string) -> (),
+	free: ((path: string) -> number?)?,
+	arrived: ((path: string, bytes: string) -> Confirmed)?,
 }
 
 local function nameFor(label: string, digest: string, extension: string): string
@@ -62,6 +67,15 @@ local function fetch(store: Store, name: string, digest: string, places: { strin
 	return { ok = false, reason = `{name} cannot be fetched ({table.concat(said, "; ")})` }
 end
 
+local function arrival(store: Store, name: string, bytes: string, where: string): Arrival
+	local place = store.places[where]
+	if place == nil then return "unknown" end
+	local arrived = place.arrived
+	if arrived == nil then return "here" end
+	local told, answer = pcall(arrived, name, bytes)
+	return if told and (answer == "arrived" or answer == "waiting") then answer else "unknown"
+end
+
 local function remove(store: Store, name: string, digest: string, where: string, preview: boolean?): string?
 	local place = store.places[where]
 	if place == nil then return `the settings name no place {where}` end
@@ -75,7 +89,10 @@ local function remove(store: Store, name: string, digest: string, where: string,
 	return if done then nil else tostring(problem)
 end
 
+local function megabytes(bytes: number): string return string.format("%.1f MB", bytes / 1e6) end
+
 local function folder(root: string, host: Folder): Place
+	local arrived = host.arrived
 	local function reach()
 		if not host.exists(root) then
 			error(`{root} is not there; connect its drive, start the app that provides it, or create it once`, 0)
@@ -84,6 +101,10 @@ local function folder(root: string, host: Folder): Place
 	return {
 		put = function(name: string, bytes: string)
 			reach()
+			local free = if host.free then host.free(root) else nil
+			if free and free < #bytes then
+				error(`{root} has {megabytes(free)} free and {name} is {megabytes(#bytes)}; make room there first`, 0)
+			end
 			local saved, problem = pcall(function()
 				host.write(`{root}/{name}.part`, bytes)
 				if host.read(`{root}/{name}.part`) ~= bytes then error("only part of it was written", 0) end
@@ -103,7 +124,10 @@ local function folder(root: string, host: Folder): Place
 			reach()
 			host.remove(`{root}/{name}`)
 		end,
+		arrived = if arrived
+			then function(name: string, bytes: string): Confirmed return arrived(`{root}/{name}`, bytes) end
+			else nil,
 	}
 end
 
-return table.freeze { keep = keep, fetch = fetch, remove = remove, folder = folder }
+return table.freeze { keep = keep, fetch = fetch, arrival = arrival, remove = remove, folder = folder }

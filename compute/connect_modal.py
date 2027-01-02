@@ -43,4 +43,5 @@ def run(work, pairs):
         rates = {name: float(value) for name, value in dict(billing.rates()).items()}
         return rates, float(billing.summary().metered_cost)
 
-    cloud.run(work, pairs, prices, opened, modal.exception.ResourceExhaustedError)
+    look = "`modal app list` shows as generate-compute and `modal app stop` ends"
+    cloud.run(work, pairs, prices, opened, modal.exception.ResourceExhaustedError, look)

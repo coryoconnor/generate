@@ -64,7 +64,8 @@ local pythonReasons: { [string]: { string } } = {
 		"tests/fixtures/compute/modal.py",
 		"tests/fixtures/compute/worker.py",
 	},
-	["Drives the spending ledger from many Python processes at once"] = {
+	["Drives the Python of the spending ledger and the runner directly"] = {
+		"tests/fixtures/compute/runners.py",
 		"tests/fixtures/compute/writers.py",
 	},
 }

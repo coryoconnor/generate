@@ -2,6 +2,7 @@
 
 local fs = require "@std/fs"
 local Validation = require "../src/core/validation"
+local Store = require "../src/store"
 local Workflow = require "../src/workflow"
 
 local QUIET = 30
@@ -84,6 +85,49 @@ local function list(root: string, open: (folder: string) -> Workflow.Work, now: 
 	end
 end
 
+local function lasted(seconds: number): string
+	if seconds < 120 then return "just now" end
+	if seconds < 7200 then return `for {seconds // 60} minutes` end
+	return if seconds < 172800 then `for {seconds // 3600} hours` else `for {seconds // 86400} days`
+end
+
+local SAID: { [Store.Arrival]: string } = {
+	waiting = "still waiting",
+	unknown = "can't tell",
+	arrived = "arrived",
+	here = "saved on this computer",
+}
+
+local ORDER: { Store.Arrival } = { "arrived", "waiting", "unknown", "here" }
+
+local function arrivals(root: string, only: string?, now: number, ask: (folder: string) -> { Workflow.Original })
+	if only and not fs.exists(`{root}/{only}/work.json`) then error(`there is no {only} in {root}`, 0) end
+	local count: { [Store.Arrival]: number }, unread = {}, 0
+	for _, entry in if fs.exists(root) then fs.listDirectory(root) else {} do
+		if only and entry.name ~= only then continue end
+		if not fs.exists(`{root}/{entry.name}/work.json`) then continue end
+		local read, found = pcall(ask, `{root}/{entry.name}`)
+		if not read then
+			unread += 1
+			print(`{entry.name}: unreadable: {found}`)
+			continue
+		end
+		for _, original in found do
+			count[original.arrival] = (count[original.arrival] or 0) + 1
+			if original.arrival == "arrived" or original.arrival == "here" then continue end
+			local why = if original.problem then `: {original.problem}` else ""
+			local since = lasted(now - original.since // 1e6)
+			print(`{entry.name}  {original.place}  {original.name}  {SAID[original.arrival]} {since}{why}`)
+		end
+	end
+	local parts: { string } = {}
+	for _, arrival in ORDER do
+		if count[arrival] then table.insert(parts, `{count[arrival]} {SAID[arrival]}`) end
+	end
+	if unread > 0 then table.insert(parts, `{unread} unreadable`) end
+	print(if #parts > 0 then table.concat(parts, ", ") else "no originals are kept yet")
+end
+
 local function removals(found: { Workflow.Removal }, left: { Workflow.Item }, applied: boolean)
 	local total = 0
 	for _, removal in found do
@@ -101,4 +145,4 @@ local function removals(found: { Workflow.Removal }, left: { Workflow.Item }, ap
 	end
 end
 
-return { files = files, list = list, removals = removals }
+return { files = files, list = list, arrivals = arrivals, removals = removals }
