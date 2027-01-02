@@ -23,6 +23,25 @@ With no `--settings`, this uses [`compute/quick.json`](../compute/quick.json): o
 
 The work is saved in `made/<id>` after every result, so you can close everything and go on later. A job that finished just before a crash is picked up, not made again. Later commands remember the settings file. `show` lists each version and its file. Run the command with no words to see the rest: `approve`, `again`, `change`, `drop`, `stop`, `adopt` and `run`.
 
+## Many at once
+
+```console
+lute run compute/make.luau batch props.json --settings settings.json
+```
+
+```json
+{ "orders": [
+  { "workflow": "prop", "id": "barrel", "words": "a small oak barrel", "metres": 0.9 },
+  { "workflow": "prop", "id": "stool", "words": "a three-legged stool", "seed": 7, "ask": { "finish": { "faces": 3000 } } }
+] }
+```
+
+- Every order goes to its next step as soon as its own last one is done. None waits for another, and they can use different workflows. Each [service](compute.md#settings) limits how many jobs run together.
+- A mistake in the file is refused before anything starts. After that, an order that fails or waits leaves the others alone. Run the same command again to go on: finished jobs are not made or paid for again. An order whose words or numbers in the file changed is refused; use `change`, or a new ID.
+- Orders that wait for a review are listed together at the end, with their versions. They are also in `made/props.batch.json`. To answer together, add `"action"` to those orders in that file, with `"number"` or `"ask"` where the [decision](#what-a-review-can-do) needs one, and pass it back with `--answers made/props.batch.json --by NAME`. An answer counts once: it is skipped when its work has moved on.
+- The end also gives the time and cost of each order, and why any failed. The cost is for what was made; the [ledger](compute.md#spending) also has the jobs that failed.
+- After a crash, orders can still be marked as busy. When no command and no job from it is still running, add `--unlock`.
+
 ## Directed work
 
 ```json

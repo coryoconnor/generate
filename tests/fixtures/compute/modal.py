@@ -64,6 +64,11 @@ class App:
             original = subprocess.run
 
             def remote(given, files):
+                full = pathlib.Path(os.environ.get("FAKE_FULL") or "no-such-file")
+                if full.exists() and (left := int(full.read_text())):
+                    full.write_text(str(left - 1))
+                    raise exception.ResourceExhaustedError("no more computers")
+
                 def swapped(command, **options):
                     return original([sys.executable, os.environ["FAKE_WORKER"], *command], **options)
 

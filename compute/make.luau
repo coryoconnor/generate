@@ -1,11 +1,13 @@
 --!strict
 
-local crypto = require "@lute/crypto"
 local fs = require "@std/fs"
 local json = require "@std/json"
 local process = require "@std/process"
+local system = require "@std/system"
 local luteProcess = require "@lute/process"
+local Batch = require "./batch"
 local Compute = require "../src/compute"
+local Files = require "./files"
 local Generate = require "../src/core"
 local Image = require "../src/image"
 local Json = require "../src/core/ordered-json"
@@ -25,6 +27,7 @@ local USAGE = [[usage: lute run compute/make.luau <command> [options]
   drop <id> <step> <number> --by NAME             set one aside
   stop <id> --by NAME                             stop here; any other decision goes on
   adopt <id>                                      take the steps that the settings have now
+  batch <orders.json>                             start or go on with many at once
   list                                            say where all the work stands, and its size
   files <id>                                      say what each file is for, and where it is
   tidy <id>                                       say what is no longer needed; --yes removes it
@@ -36,14 +39,19 @@ local USAGE = [[usage: lute run compute/make.luau <command> [options]
   --note TEXT       why
   --independent     the one who decides did not make it
   --blind           they decided without knowing who or what made it
+  --answers FILE    the decisions for a batch, with --by NAME
+  --unlock          nothing else is running, so a batch may take over work left by a crash
   --yes             let tidy remove what it lists
   --originals       let tidy include kept originals that are no longer used]]
+
+local ensure, write, move, read, digest, hold =
+	Files.ensure, Files.write, Files.move, Files.read, Files.digest, Files.hold
 
 local words: { string }, options: { [string]: string } = {}, {}
 local script = string.gsub(luteProcess.args[1] or "compute/make.luau", "\\", "/")
 local HERE = string.match(script, "^(.*)/[^/]*$") or "."
-local KNOWN = Validation.words "settings made python note by"
-local FLAGS = Validation.words "independent blind yes originals"
+local KNOWN = Validation.words "settings made python note by answers"
+local FLAGS = Validation.words "independent blind yes originals unlock"
 local function parse()
 	local index = 2
 	while index <= #luteProcess.args do
@@ -63,41 +71,12 @@ local function parse()
 	end
 end
 
-local function write(path: string, bytes: string)
-	local folder = string.match(path, "^(.*)/")
-	if folder and not fs.exists(folder) then fs.createDirectory(folder, { makeParents = true }) end
-	fs.writeStringToFile(path, bytes)
-end
-
-local function move(from: string, to: string) fs.move(from, to) end
-
-local function read(path: string): string
-	local bytes = buffer.create(fs.metadata(path).size)
-	local file = fs.open(path, "r")
-	local at, size = 0, buffer.len(bytes)
-	while at < size do
-		local count = fs.readIntoBuffer(file, bytes, at, size - at, at)
-		if count == 0 then break end
-		at += count
-	end
-	fs.close(file)
-	if at < size then error(`only part of {path} could be read`, 0) end
-	return buffer.tostring(bytes)
-end
-
-local function digest(bytes: string): string
-	local hash = crypto.digest(crypto.hash.sha256, bytes)
-	local pieces: { string } = {}
-	for index = 0, buffer.len(hash) - 1 do
-		table.insert(pieces, string.format("%02x", buffer.readu8(hash, index)))
-	end
-	return table.concat(pieces)
-end
-
-local function run(arguments: { string }): Compute.Ran
+local function runOne(arguments: { string }): Compute.Ran
 	local ran = process.run(arguments)
 	return { ok = ran.ok, stdout = ran.stdout, stderr = ran.stderr }
 end
+
+local run, shared = runOne, false
 
 local function decoded(path: string): { [string]: unknown }
 	if not fs.exists(path) then error(`{path} does not exist`, 0) end
@@ -151,7 +130,7 @@ local function store(): Store.Store
 	return { digest = digest, places = places }
 end
 
-local function configFor(folder: string): Workflow.Config
+local function configFor(folder: string, name: string?): Workflow.Config
 	local host: Compute.Host = { run = run, write = write, read = read, digest = digest, decode = json.deserialize }
 	local found: string? = nil
 	for name, service in named "services" do
@@ -162,8 +141,10 @@ local function configFor(folder: string): Workflow.Config
 		end
 		found = own
 	end
+	local command = { python, HERE .. "/run.py" }
+	if shared then table.insert(command, "--shared") end
 	local makers = Workflow.compute {
-		command = { python, HERE .. "/run.py" },
+		command = command,
 		settings = settingsPath,
 		private = privateFile(),
 		scratch = folder .. "/scratch",
@@ -179,7 +160,7 @@ local function configFor(folder: string): Workflow.Config
 		exists = fs.exists,
 		remove = fs.remove,
 		now = function(): number return os.time() * 1e6 end,
-		tell = function(step: string, text: string) print(`{step}: {text}`) end,
+		tell = function(step: string, text: string) print(`{if name then name .. " " else ""}{step}: {text}`) end,
 		save = function(work: Workflow.Work)
 			for _, name in { "/manifest.json", "/receipt.json" } do
 				if fs.exists(folder .. name) then fs.remove(folder .. name) end
@@ -250,10 +231,15 @@ local function report(work: Workflow.Work)
 	end
 end
 
-local function goOn(folder: string, work: Workflow.Work)
-	local progress = Workflow.advance(configFor(folder), work)
+local function advanced(folder: string, work: Workflow.Work, name: string?): Workflow.Progress
+	local progress = Workflow.advance(configFor(folder, name), work)
 	local scratch = folder .. "/scratch"
 	if progress.state ~= "failed" and fs.exists(scratch) then fs.removeDirectory(scratch, { recursive = true }) end
+	return progress
+end
+
+local function goOn(folder: string, work: Workflow.Work)
+	local progress = advanced(folder, work)
 	report(progress.work)
 	if progress.state == "failed" then error(`{progress.step} failed: {progress.reason}`, 0) end
 	if progress.state == "waiting" then
@@ -274,11 +260,28 @@ local function workflowNamed(name: string): Workflow.Workflow
 	return workflow
 end
 
-local function begin(folder: string): Workflow.Work
-	local name, id, text = words[2], words[3], words[4]
-	if text == nil then error(USAGE, 0) end
+local function begin(folder: string, name: string, order: Workflow.Order): Workflow.Work
+	local id, text = order.id, order.words
 	if fs.exists(folder .. "/work.json") then error(`{id} is already there; use run, show, again or change`, 0) end
 	local workflow = workflowNamed(name)
+	local given = (Validation.object(decoded(settingsPath).briefs) or {})[name]
+	local briefed: Workflow.Briefed? = nil
+	if given == nil and fs.exists(folder .. "/brief.json") then fs.remove(folder .. "/brief.json") end
+	if given ~= nil then
+		write(folder .. "/brief.json", json.serialize { id = id, words = text, brief = given })
+		briefed = briefOf(folder, workflow)
+	end
+	local draft = table.clone(order)
+	draft.rights = if briefed then briefed.rights else nil
+	draft.briefFingerprint = if briefed then Generate.briefFingerprint(briefed.brief) else nil
+	draft.mark = string.sub(digest(`{folder} {os.time()} {os.clock()} {math.random()}`), 1, 8)
+	local work, refused = Workflow.open(workflow, draft)
+	if work == nil then error(refused, 0) end
+	configFor(folder).save(work)
+	return work
+end
+
+local function ordered(): Workflow.Order
 	local ask: { [string]: Workflow.Fields } = {}
 	local seed: number?, metres: number? = nil, nil
 	for field, value in values(5) do
@@ -294,51 +297,39 @@ local function begin(folder: string): Workflow.Work
 			error(`{field} is not seed, metres or <step>.<name>`, 0)
 		end
 	end
-	local given = (Validation.object(decoded(settingsPath).briefs) or {})[name]
-	local briefed: Workflow.Briefed? = nil
-	if given == nil and fs.exists(folder .. "/brief.json") then fs.remove(folder .. "/brief.json") end
-	if given ~= nil then
-		write(folder .. "/brief.json", json.serialize { id = id, words = text, brief = given })
-		briefed = briefOf(folder, workflow)
-	end
-	local work, refused = Workflow.open(workflow, {
-		id = id,
-		words = text,
-		seed = seed,
-		metres = metres,
-		ask = ask,
-		rights = if briefed then briefed.rights else nil,
-		briefFingerprint = if briefed then Generate.briefFingerprint(briefed.brief) else nil,
-		mark = string.sub(digest(`{folder} {os.time()} {os.clock()} {math.random()}`), 1, 8),
-	})
-	if work == nil then error(refused, 0) end
-	configFor(folder).save(work)
-	return work
+	return { id = words[3], words = words[4] or error(USAGE, 0), seed = seed, metres = metres, ask = ask }
 end
 
-local function decided(folder: string, work: Workflow.Work): Workflow.Work
-	local action = words[1]
-	local by = options.by
-	if by == nil then error("say who decides with --by NAME", 0) end
-	local briefed = if action == "approve" then briefOf(folder, work.workflow) else nil
+local function decider(): Workflow.Decision
+	return {
+		step = "",
+		action = "stop",
+		actor = options.by or error("say who decides with --by NAME", 0),
+		note = options.note,
+		context = if options.independent then "independent" else "shared",
+		blind = options.blind ~= nil,
+	}
+end
+
+local function decide(folder: string, work: Workflow.Work, draft: Workflow.Decision): Workflow.Work
+	local briefed = if draft.action == "approve" then briefOf(folder, work.workflow) else nil
 	local brief = if briefed then briefed.brief else nil
-	local independent, blind = options.independent ~= nil, options.blind ~= nil
 	if brief then
-		if brief.review.independence == "required" and not independent then
+		if brief.review.independence == "required" and draft.context ~= "independent" then
 			error("the brief wants a reviewer who did not make it; if that is so, add --independent", 0)
 		end
-		if brief.review.blindness == "required" and not blind then
+		if brief.review.blindness == "required" and not draft.blind then
 			error("the brief wants a review made without knowing who made it; if that is so, add --blind", 0)
 		end
 	end
-	local draft: Workflow.Decision = {
-		step = words[3] or "",
-		action = "stop",
-		actor = by,
-		note = options.note,
-		context = if independent then "independent" else "shared",
-		blind = blind,
-	}
+	local result, refused = Workflow.decide(configFor(folder), work, draft)
+	if result == nil then error(refused, 0) end
+	return result
+end
+
+local function decided(folder: string, work: Workflow.Work): Workflow.Work
+	local action, draft = words[1], decider()
+	draft.step = words[3] or ""
 	if action == "stop" then
 		draft.step = work.workflow.steps[1].id
 	elseif action == "approve" or action == "drop" then
@@ -358,9 +349,7 @@ local function decided(folder: string, work: Workflow.Work): Workflow.Work
 	else
 		error(USAGE, 0)
 	end
-	local result, refused = Workflow.decide(configFor(folder), work, draft)
-	if result == nil then error(refused, 0) end
-	return result
+	return decide(folder, work, draft)
 end
 
 local function stored(folder: string): Workflow.Work
@@ -376,59 +365,94 @@ local function tidy(folder: string, work: Workflow.Work): Workflow.Work
 	return result
 end
 
+local function batch(path: string): boolean
+	local given = options.settings ~= nil
+	shared = true
+	local host: Batch.Host = {
+		read = decoded,
+		write = write,
+		stored = stored,
+		decide = decide,
+		advance = advanced,
+		start = function(): () -> ()
+			local mark = string.sub(digest(`{path} {os.time()} {os.clock()} {math.random()}`), 1, 16)
+			local stop: () -> ()
+			run, stop = Batch.runner(runOne, python, HERE, `{tostring(system.tmpdir())}/generate-{mark}`)
+			return stop
+		end,
+		finish = writeReceipt,
+		check = function(asked: Batch.Asked): Workflow.Work
+			local remembered = `{root}/{asked.order.id}/settings.txt`
+			if not given and fs.exists(remembered) then
+				settingsPath, given = read(remembered), true
+			end
+			local work, refused = Workflow.open(workflowNamed(asked.workflow), asked.order)
+			return work or error(refused, 0)
+		end,
+		hold = function(folder: string, action: () -> ())
+			ensure(folder)
+			if options.unlock and fs.exists(folder .. "/busy") then fs.remove(folder .. "/busy") end
+			hold(folder, function()
+				local remembered = folder .. "/settings.txt"
+				if options.settings == nil and fs.exists(remembered) and read(remembered) ~= settingsPath then
+					error(`it uses {read(remembered)}, and the others use {settingsPath}; say which with --settings`, 0)
+				end
+				write(remembered, settingsPath)
+				action()
+			end)
+		end,
+		begin = function(folder: string, asked: Batch.Asked): Workflow.Work
+			return begin(folder, asked.workflow, asked.order)
+		end,
+		criteria = function(folder: string, work: Workflow.Work): string?
+			local briefed = briefOf(folder, work.workflow)
+			return if briefed then briefed.criteria else nil
+		end,
+	}
+	local none: Workflow.Decision = { step = "", action = "stop", actor = "" }
+	return Batch.run(host, root, path, options.answers, if options.answers then decider() else none)
+end
+
 local function main()
 	parse()
 	settingsPath, root, python = options.settings or settingsPath, options.made or root, options.python or python
-	local command = words[1]
-	if command == "list" and #words == 1 then return Leftovers.list(root, stored, os.time()) end
-	local id = words[if command == "new" then 3 else 2]
-	if command == nil or id == nil or string.find(id, "^%w[%w_-]*$") == nil then error(USAGE, 0) end
+	local action = words[1]
+	if action == "list" and #words == 1 then return Leftovers.list(root, stored, os.time()) end
+	if action == "batch" and #words == 2 then
+		if not batch(words[2]) then process.exit(1) end
+		return
+	end
+	local id = words[if action == "new" then 3 else 2]
+	if action == nil or id == nil or string.find(id, "^%w[%w_-]*$") == nil then error(USAGE, 0) end
 	local folder = `{root}/{id}`
 	local remembered = folder .. "/settings.txt"
-	if options.settings == nil and command ~= "new" and fs.exists(remembered) then settingsPath = read(remembered) end
-	local lock = folder .. "/busy"
-	local looks = command == "show" or command == "files" or (command == "tidy" and options.yes == nil)
-	if not looks then
-		if not fs.exists(folder) then
-			if command ~= "new" then error(`there is no {id} in {root}`, 0) end
-			fs.createDirectory(folder, { makeParents = true })
-		end
-		local free, held = pcall(fs.open, lock, "x")
-		if not free then
-			error(`{id} has been worked on since {read(lock)}; if nothing is running, delete {lock}`, 0)
-		end
-		fs.write(held, os.date "%Y-%m-%d %H:%M")
-		fs.close(held)
+	if options.settings == nil and action ~= "new" and fs.exists(remembered) then settingsPath = read(remembered) end
+	if action == "show" then return report(stored(folder)) end
+	if action == "files" then return Leftovers.files(folder, stored(folder)) end
+	if action == "tidy" and options.yes == nil then
+		tidy(folder, stored(folder))
+		return
 	end
-	local done, problem = pcall(function()
-		local work: Workflow.Work
-		if command == "new" then
-			work = begin(folder)
-		else
-			work = stored(folder)
-		end
-		if command == "show" then return report(work) end
-		if command == "files" then return Leftovers.files(folder, work) end
-		if looks then
-			tidy(folder, work)
-			return
-		end
+	if not fs.exists(folder) then
+		if action ~= "new" then error(`there is no {id} in {root}`, 0) end
+		ensure(folder)
+	end
+	hold(folder, function()
+		local work = if action == "new" then begin(folder, words[2], ordered()) else stored(folder)
 		write(remembered, settingsPath)
-		if command == "adopt" then
+		if action == "adopt" then
 			local adopted, unfit = Workflow.adopt(work, workflowNamed(work.workflow.name))
 			if adopted == nil then error(unfit, 0) end
 			briefOf(folder, adopted.workflow)
 			work = adopted
 			configFor(folder).save(work)
-		elseif command == "tidy" then
+		elseif action == "tidy" then
 			work = tidy(folder, work)
-		elseif command ~= "new" and command ~= "run" then
+		elseif action ~= "new" and action ~= "run" then
 			work = decided(folder, work)
 		end
 		goOn(folder, work)
 	end)
-	if not looks then fs.remove(lock) end
-	if not done then error(problem, 0) end
 end
 
 local ran, problem = pcall(main)

@@ -1,10 +1,14 @@
 import contextlib
+import importlib
 import importlib.util
 import json
 import os
 import pathlib
+import sys
 
 import cloud
+
+TOGETHER = True
 
 
 def missing(work):
@@ -20,14 +24,15 @@ def missing(work):
 
 
 def run(work, pairs):
-    os.environ["COMPUTE_PLAN"] = json.dumps({"volume": work.place["volume"], "tool": work.tool,
-                                             "size": work.job["size"]})
     import modal
-    import rented
 
     @contextlib.contextmanager
     def opened():
-        with modal.enable_output(), rented.app.run():
+        size = {**work.job["size"], "at_once": cloud.widest(work, len(pairs))}
+        os.environ["COMPUTE_PLAN"] = json.dumps({"volume": work.place["volume"], "tool": work.tool, "size": size})
+        sys.modules.pop("rented", None)
+        rented = importlib.import_module("rented")
+        with contextlib.nullcontext() if cloud.sessions else modal.enable_output(), rented.app.run():
             yield rented.work.remote
 
     def prices():

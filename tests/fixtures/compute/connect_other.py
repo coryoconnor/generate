@@ -7,6 +7,8 @@ import time
 
 import cloud
 
+TOGETHER = True
+
 RATES = {"gpu_hour_cost_small": 2.0, "cpu_hour_cost": 0.1, "mem_gib_hour_cost": 0.01}
 
 
@@ -15,12 +17,22 @@ def call(command, files):
         source, target, began = pathlib.Path(scratch, "in"), pathlib.Path(scratch, "out"), time.time()
         source.mkdir()
         for name, data in files.items():
+            (source / name).parent.mkdir(parents=True, exist_ok=True)
             (source / name).write_bytes(data)
         worker = str(pathlib.Path(__file__).with_name("worker.py"))
-        subprocess.run([sys.executable, worker, *command, str(source), str(target)], check=True)
+        ran = subprocess.run([sys.executable, worker, *command, str(source), str(target)], capture_output=True, text=True)
+        if ran.returncode:
+            raise RuntimeError(ran.stderr)
         made = {path.name: path.read_bytes() for path in target.iterdir()}
     return {"files": made, "log": "", "began": began, "started": began, "ended": time.time()}
 
 
 def run(work, pairs):
-    cloud.run(work, pairs, lambda: (RATES, 0.0), lambda: contextlib.nullcontext(call), TimeoutError)
+    @contextlib.contextmanager
+    def opened():
+        if work.place.get("opens"):
+            with open(work.place["opens"], "a", encoding="utf-8") as opens:
+                opens.write("open\n")
+        yield call
+
+    cloud.run(work, pairs, lambda: (RATES, 0.0), opened, TimeoutError)

@@ -28,18 +28,17 @@ def folder(text):
     return pathlib.Path(text).resolve()
 
 
-def main():
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")
+def prepared(arguments):
     parser = argparse.ArgumentParser(prog="run.py")
     parser.add_argument("kind", choices=KINDS)
     parser.add_argument("--settings", required=True)
     parser.add_argument("--content")
     parser.add_argument("--ready", action="store_true", help="say what is missing, and run nothing")
+    parser.add_argument("--shared", action="store_true", help="one of many; wait for a place on the service")
     parser.add_argument("folders", nargs="*", metavar="IN=OUT")
-    given = parser.parse_intermixed_args()
+    given = parser.parse_intermixed_args(arguments)
     settings = settings_from(given.settings)
-    work = chosen(settings, given.kind, given.content)
+    work = chosen(settings, given.kind, given.content, given.shared)
     pairs = [tuple(map(folder, pair.split("=", 1))) for pair in given.folders]
     if any(len(pair) != 2 for pair in pairs):
         parser.error("give each job as IN=OUT")
@@ -54,8 +53,16 @@ def main():
     if given.ready:
         if lacks := module.missing(work) if hasattr(module, "missing") else []:
             raise SystemExit(f"{given.kind} cannot run on {work.service}: {'; '.join(lacks)}")
-        return
-    module.run(work, pairs)
+        return None, work, pairs
+    return module, work, pairs
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
+    module, work, pairs = prepared(sys.argv[1:])
+    if module:
+        module.run(work, pairs)
 
 
 if __name__ == "__main__":

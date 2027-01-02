@@ -4,8 +4,10 @@ import os
 import pathlib
 import shutil
 import subprocess
+import tempfile
 import time
 
+import budget
 from common import receipt, request_for
 
 JOBS = pathlib.Path(__file__).resolve().parent / "jobs"
@@ -48,6 +50,18 @@ def missing(work):
 
 
 def run(work, pairs):
+    most = work.at_once(1)
+    if not most:
+        return make(work, pairs)
+    places = budget.Ledger(pathlib.Path(tempfile.gettempdir(), f"generate-{work.service}-places.jsonl"), 0)
+    ticket = places.reserve(work.kind, work.service, 0, 0, most=most)
+    try:
+        make(work, pairs)
+    finally:
+        places.settle(ticket, 0)
+
+
+def make(work, pairs):
     place, kind = work.place, work.kind
     command = work.command(JOBS, place.get("blender"), place.get("python", {}).get(kind))
     if not command[0]:
