@@ -35,8 +35,8 @@ return {
 		dev_dependencies = {
 			verify = {
 				sourceKind = "github",
-				source = "https://github.com/voidmeld/verify",
-				rev = "v0.35.0",
+				source = "https://github.com/coryoconnor/verify",
+				rev = "72164b8599d87f86c85be6c6168827f2ffa2a8f8",
 			},
 		},
 	},
