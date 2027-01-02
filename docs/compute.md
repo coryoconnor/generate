@@ -83,7 +83,7 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
     "pose": { "paint": { "ask": { "width": 1024, "height": 1536 } } },
     "prop": {
       "shape": { "ask": { "full_faces": 200000 } },
-      "finish": { "ask": { "pixels": 1024 }, "levels": { "near": { "faces": 8000 }, "mid": { "faces": 3000 }, "far": { "faces": 800, "pixels": 512 } } }
+      "finish": { "ask": { "pixels": 1024, "method": "wrap" }, "levels": { "near": { "faces": 8000 }, "mid": { "faces": 3000 }, "far": { "faces": 800, "pixels": 512 } } }
     }
   }
 }
@@ -107,7 +107,7 @@ TRELLIS.2 needs CuMesh. At commit `12289e1`, its hole filling can start from an 
 ```json
 "prop": {
   "shape": { "ask": { "detail": 1536, "presimplify": 8000000, "full_faces": 1000000, "pixels": 4096, "lossless": true } },
-  "finish": { "ask": { "faces": 8000, "pixels": 1024 } }
+  "finish": { "ask": { "faces": 8000, "pixels": 1024, "method": "wrap" } }
 }
 ```
 

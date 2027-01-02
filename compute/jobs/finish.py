@@ -44,7 +44,8 @@ def main():
                 "turn the faces of `low`" if item.get("low") else "ask for `wrap`"
             raise SystemExit(f"{item['name']}: {inward:.1%} of what you see is the back of a face; "
                              f"{other}, or raise `backs` if both sides are drawn")
-        bake(full, low, size, item.get("pixels", 1024), item.get("metal", True), item.get("reach", 0.03),
+        bake(full, low, size, item.get("pixels", 1024), item.get("metal", True),
+             0.03 if item.get("reach") is None else item["reach"],
              None if method == "cut" else cage(full, low, size, seen))
         only(low)
         bpy.ops.export_scene.gltf(filepath=str(inside(target, item["name"] + ".glb")), export_format="GLB",

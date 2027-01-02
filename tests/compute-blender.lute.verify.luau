@@ -17,7 +17,7 @@ type Item = {
 	method: string?,
 	backs: json.Value,
 	missing: number?,
-	reach: number?,
+	reach: json.Value,
 	low: string?,
 }
 
@@ -84,6 +84,7 @@ describe("finish", function()
 		refused({ name = "crate", faces = 100, method = "shrink" }, "`method` is cut, wrap or wrap-seen")
 		refused({ name = "crate", faces = 100, backs = 1.5 }, "`backs` is from 0 to 1")
 		refused({ name = "crate", faces = 100, backs = true }, "`backs` is from 0 to 1")
+		refused({ name = "crate", faces = 100, missing = 2 }, "`missing` is from 0 to 1")
 		refused({ name = "crate", faces = 100, method = "wrap", reach = 0.1 }, "leave out `low` and `reach`")
 		refused({ name = "crate", faces = 100, method = "wrap-seen", low = "crate.glb" }, "leave out `low` and `reach`")
 	end)
@@ -132,7 +133,7 @@ if BLENDER then
 			local said = finish { name = "beads", faces = 40, method = "wrap" }
 			expect(said):toContain "allow more than 40, or ask for `wrap-seen`, which leaves the underside out"
 			expect((finish { name = "sheet", faces = 100 })):toContain "of what you see is the back of a face"
-			local _, record = finish { name = "sheet", faces = 100, backs = 1 }
+			local _, record = finish { name = "sheet", faces = 100, backs = 1, reach = json.null }
 			expect(number(record, "backs") > 0.4):toBe(true)
 		end)
 	end)

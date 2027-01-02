@@ -56,7 +56,7 @@ lute run compute/make.luau batch props.json --settings settings.json
     "steps": [
       { "id": "paint", "uses": "paint", "tries": 4, "review": "director", "ask": { "prompt": "{words}, one whole object, plain background" } },
       { "id": "shape", "uses": "shape", "keep": ["drive", "shelf"] },
-      { "id": "finish", "uses": "finish", "ask": { "faces": 8000 } },
+      { "id": "finish", "uses": "finish", "ask": { "faces": 8000, "method": "wrap" } },
       { "id": "look", "uses": "preview", "judges": "finish", "review": "director" }
     ]
   }
