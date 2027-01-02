@@ -88,24 +88,10 @@ def closing():
     held.close()
 
 
-def alone():
-    @contextlib.contextmanager
-    def opened():
-        yield "open"
-        raise ConnectionError("no network")
-
-    work = type("Work", (), {"tool": "shape", "service": "rival"})()
-    try:
-        with sessions.started(work, opened, TimeoutError, (), "its page shows"):
-            pass
-    except SystemExit as stopped:
-        print(stopped, end="")
-
-
 def closed(name):
     if name == "three":
         raise ConnectionError("no network")
     print(f"{name} closed", end=", ")
 
 
-{"told": told, "alone": alone, "closing": closing, "woken": woken, "late": late, "opening": opening}[sys.argv[2]]()
+{"told": told, "closing": closing, "woken": woken, "late": late, "opening": opening}[sys.argv[2]]()

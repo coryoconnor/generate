@@ -238,6 +238,11 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 	local jobs = here .. "/run.py"
 	local heard, listening = 0, false
 	local notes: { string } = {}
+	local function note(text: string)
+		for _, found in Files.notes(text) do
+			table.insert(notes, found)
+		end
+	end
 	local function listen()
 		while listening do
 			task.wait(0.05)
@@ -248,8 +253,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 			heard += #line + 1
 			local text = string.gsub(line, "\r$", "")
 			if string.find(text, "^waiting: ") then print(text) end
-			local note = string.match(text, "^at the end: (.*)$")
-			if note then table.insert(notes, note) end
+			note(text)
 		end
 		listening = false
 	end
@@ -277,6 +281,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		end
 		local said = Validation.object(json.deserialize(Files.read(name .. ".done")))
 		if said == nil then return { ok = false, stdout = "", stderr = "the runner gave no answer" } end
+		note(tostring(said.stdout))
 		return { ok = said.ok == true, stdout = tostring(said.stdout), stderr = tostring(said.stderr) }
 	end
 	local busy = false
@@ -386,11 +391,12 @@ local function run(host: Host, root: string, path: string, answered: string?, de
 		task.wait(0.1)
 	end
 	local notes = finish()
-	host.write(file, Json.value { orders = rows } .. "\n")
+	local saved, problem = pcall(host.write, file, Json.value { orders = rows } .. "\n")
 	report(rows, os.time() - began, file)
 	for _, note in notes do
 		print(`look at this: {note}`)
 	end
+	if not saved then error(problem, 0) end
 	for _, row in rows do
 		if row.state == "failed" then return false end
 	end

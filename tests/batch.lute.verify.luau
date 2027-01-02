@@ -17,6 +17,7 @@ type Room = {
 	root: string,
 	write: (name: string, value: unknown) -> (),
 	batch: (...string) -> (boolean, string),
+	make: (...string) -> (boolean, string),
 	log: () -> string,
 }
 
@@ -54,29 +55,31 @@ local function room(name: string, service: Fields?, cap: number?, size: Fields?)
 			judged = { steps = { step("one", { tries = 2, review = "director" }), step "two" } },
 		},
 	})
+	local function make(...: string): (boolean, string)
+		local arguments = { "lute", "run", "compute/make.luau", ... }
+		table.insert(arguments, "--made")
+		table.insert(arguments, root .. "/made")
+		local ran = process.run(arguments, {
+			env = {
+				PYTHONPATH = FIXTURES,
+				PYTHONDONTWRITEBYTECODE = "1",
+				FAKE_WORKER = FIXTURES .. "/worker.py",
+				MODAL_TOKEN_ID = "stand-in",
+				TMP = temporary,
+				TEMP = temporary,
+				TMPDIR = temporary,
+			},
+		})
+		return ran.ok, ran.stdout .. ran.stderr
+	end
 	return {
 		root = root,
 		write = write,
 		log = function(): string
 			return if fs.exists(root .. "/log.txt") then fs.readFileToString(root .. "/log.txt") else ""
 		end,
-		batch = function(...: string): (boolean, string)
-			local arguments = { "lute", "run", "compute/make.luau", "batch", root .. "/orders.json", ... }
-			table.insert(arguments, "--made")
-			table.insert(arguments, root .. "/made")
-			local ran = process.run(arguments, {
-				env = {
-					PYTHONPATH = FIXTURES,
-					PYTHONDONTWRITEBYTECODE = "1",
-					FAKE_WORKER = FIXTURES .. "/worker.py",
-					MODAL_TOKEN_ID = "stand-in",
-					TMP = temporary,
-					TEMP = temporary,
-					TMPDIR = temporary,
-				},
-			})
-			return ran.ok, ran.stdout .. ran.stderr
-		end,
+		make = make,
+		batch = function(...: string): (boolean, string) return make("batch", root .. "/orders.json", ...) end,
 	}
 end
 
@@ -301,7 +304,6 @@ describe("one shared service", function()
 		local closing = runners "closing"
 		expect(closing):toContain "session three could not be closed and may still cost money (no network)"
 		expect(closing):toContain "two closed, one closed"
-		expect(runners "alone"):toContain "for shape on rival, which its page shows, could not be closed"
 		local told = runners "told"
 		expect(count(told, "\n")):toBe(1)
 		expect(told):toContain "waiting: the bill cannot be read, so new jobs try again for up to an hour: request 0 failed"
@@ -320,6 +322,13 @@ describe("one shared service", function()
 			true
 		)
 		assert(told and told > done, said)
+		ok, said = at.make("new", "single", "den", "a den", "--settings", at.root .. "/settings.json")
+		expect(ok):toBe(true)
+		expect(said):toContain "look at this: the rented session for python on rival"
+		ok, said = at.make("new", "single", "bad", "a bad", "one.fail=true", "--settings", at.root .. "/settings.json")
+		expect(ok):toBe(false)
+		expect(said):toContain "the job failed"
+		expect(said):toContain "look at this: the rented session for python on rival"
 	end)
 
 	it("says at once that the service is busy, before the job that waits is made", function()

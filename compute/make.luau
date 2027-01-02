@@ -74,6 +74,9 @@ end
 
 local function runOne(arguments: { string }): Compute.Ran
 	local ran = process.run(arguments)
+	for _, note in Files.notes(ran.stdout) do
+		print(`look at this: {note}`)
+	end
 	return { ok = ran.ok, stdout = ran.stdout, stderr = ran.stderr }
 end
 

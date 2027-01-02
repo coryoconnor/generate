@@ -1,6 +1,5 @@
 import contextlib
 import json
-import sys
 import threading
 import time
 
@@ -81,14 +80,8 @@ def started(work, opened, busy, waits, look):
         return
     running, call = begun(opened, busy, waits)
 
-    def leave(*given):
-        if problem := shut(running, about, *given):
-            if given[0] is None:
-                raise SystemExit(problem)
-            print(problem, file=sys.stderr, flush=True)
-
     with contextlib.ExitStack() as stack:
-        stack.push(leave)
+        stack.push(lambda *given: warn(shut(running, about, *given)))
         yield call, lambda: None
 
 

@@ -70,6 +70,14 @@ local function onDrive(path: string, bytes: string): Store.Confirmed
 	return GoogleDrive.arrival(id, note, md5(bytes))
 end
 
+local function notes(said: string): { string }
+	local result: { string } = {}
+	for note in string.gmatch("\n" .. (string.gsub(said, "\r", "")), "\nat the end: ([^\n]*)") do
+		table.insert(result, note)
+	end
+	return result
+end
+
 local function hold(folder: string, action: () -> ())
 	local lock = folder .. "/busy"
 	local free, held = pcall(fs.open, lock, "x")
@@ -96,5 +104,6 @@ return {
 	digest = digest,
 	md5 = md5,
 	onDrive = onDrive,
+	notes = notes,
 	hold = hold,
 }
