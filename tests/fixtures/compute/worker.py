@@ -3,6 +3,9 @@ import pathlib
 import sys
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "compute"))
+from marks import alone
+
 source, target = map(pathlib.Path, sys.argv[-2:])
 request = json.loads((source / "request.json").read_text(encoding="utf-8"))
 if any((folder / "refuse-to-run").exists() for folder in target.parents) or request.get("fail") or any(item.get("fail") for item in request["items"]):
@@ -10,9 +13,13 @@ if any((folder / "refuse-to-run").exists() for folder in target.parents) or requ
 
 
 def note(item, word):
+    def write():
+        with log.open("a", encoding="utf-8") as out:
+            out.write(f"{word} {item['name']}\n")
+
     if item.get("log"):
-        with open(item["log"], "a", encoding="utf-8") as log:
-            log.write(f"{word} {item['name']}\n")
+        log = pathlib.Path(item["log"])
+        alone(log.with_suffix(".lock"), log.with_suffix(".clearing"), write)
 
 
 for item in request["items"]:

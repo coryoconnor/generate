@@ -12,7 +12,7 @@ import budget
 import run
 import sessions
 
-QUIET, unsaid = 600, threading.Event()
+QUIET, SECOND_LOOK, unsaid = 600, 5, threading.Event()
 programs = collections.defaultdict(lambda: threading.Semaphore(50))
 
 
@@ -43,11 +43,11 @@ def one(path):
         unsaid.set()
 
 
-def quiet(alive, wait=5):
+def quiet(alive):
     def stale():
         return time.time() - alive.stat().st_mtime > QUIET
 
-    return stale() and (time.sleep(wait) or stale())
+    return stale() and (time.sleep(SECOND_LOOK) or stale())
 
 
 def serve(folder, going):
@@ -69,8 +69,9 @@ def main(folder):
         for thread in going:
             thread.join()
     except KeyboardInterrupt:
-        budget.stopping.set()
+        pass
     finally:
+        budget.stopping.set()
         sessions.shared.close()
         for thread in going:
             with contextlib.suppress(KeyboardInterrupt):

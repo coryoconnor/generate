@@ -286,12 +286,13 @@ describe("one shared service", function()
 	it("clears a lock that a crash left, and stops a job that waits when told", function()
 		expect(writers("abandoned", "abandoned")):toBe "went on"
 		expect(writers("stopped", "stopped")):toBe "stopped before it started"
-		expect(writers("opening", "opening")):toBe "closed, stopped before it started"
+		expect(writers("opening", "opening")):toBe "two closed, stopped before it started, one closed, "
 	end)
 
 	it("goes on after the computer sleeps or the bill cannot be read for a moment", function()
-		expect(writers("woken", "woken")):toBe "False after a sleep, True when gone"
-		expect(writers("offline", "offline")):toContain "3, then 4"
+		expect(writers("woken", "woken")):toBe "1 job after a sleep, then over, True"
+		expect(writers("offline", "offline")):toContain "held"
+		expect(writers("freed", "freed")):toBe "at once"
 	end)
 
 	it("gives the place back after a bad answer, and ends when the runner dies", function()

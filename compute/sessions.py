@@ -37,10 +37,10 @@ class Sessions:
             pause(0)
             if name not in self.calls:
                 running, call = begun(opened, busy, waits)
-                self.running.append(running)
                 if stopping.is_set():
-                    self.close()
+                    running.__exit__(None, None, None)
                     pause(0)
+                self.running.append(running)
                 self.calls[name] = call
             return self.calls[name]
 

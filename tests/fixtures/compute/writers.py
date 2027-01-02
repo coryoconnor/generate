@@ -4,6 +4,7 @@ import pathlib
 import subprocess
 import sys
 import threading
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "compute"))
 import budget
@@ -53,14 +54,23 @@ if sys.argv[3] == "stopped":
 if sys.argv[3] == "woken":
     import serve
 
-    alive = path.with_name("alive")
-    alive.parent.mkdir(parents=True)
+    folder, asked = path.parent / "runner", []
+    folder.mkdir(parents=True)
+    alive, serve.SECOND_LOOK, serve.one = folder / "alive", 1, asked.append
     alive.write_text("")
+    (folder / "1.ask").write_text("[]")
     os.utime(alive, (1, 1))
     threading.Timer(0.3, alive.touch).start()
-    woken = serve.quiet(alive, 1)
+    threading.Timer(2, (folder / "stop").touch).start()
+    serve.serve(folder, [])
+    (folder / "stop").unlink()
     os.utime(alive, (1, 1))
-    print(f"{woken} after a sleep, {serve.quiet(alive, 0)} when gone", end="")
+    serve.serve(folder, [])
+    alive.unlink()
+    try:
+        serve.main(folder)
+    except FileNotFoundError:
+        print(f"{len(asked)} job after a sleep, then over, {budget.stopping.is_set()}", end="")
     raise SystemExit
 if sys.argv[3] == "opening":
     import contextlib
@@ -68,25 +78,48 @@ if sys.argv[3] == "opening":
     import sessions
 
     @contextlib.contextmanager
-    def opened():
-        budget.stopping.set()
-        yield "open"
-        print("closed, ", end="")
+    def opened(name):
+        if name == "two":
+            budget.stopping.set()
+        yield name
+        print(f"{name} closed, ", end="")
 
+    held = sessions.Sessions()
+    held.call("one", lambda: opened("one"), TimeoutError, ())
     try:
-        sessions.Sessions().call("one", opened, TimeoutError, ())
+        held.call("two", lambda: opened("two"), TimeoutError, ())
     except SystemExit as stopped:
-        print(stopped, end="")
+        print(f"{stopped}, ", end="")
+    held.close()
     raise SystemExit
 if sys.argv[3] == "offline":
-    bills = iter([3, ConnectionError("no network"), 4])
+    bills, budget.AGAIN = iter([0, ConnectionError("no network"), 0]), 1
 
     def bill():
         if isinstance(answer := next(bills), Exception):
             raise answer
         return answer
 
-    print(f"{budget.insisted(bill, 0)}, then {budget.insisted(bill, 0)}", end="")
+    ledger = budget.Ledger(path, 50)
+    first = ledger.reserve("paint", "rival", 5, lambda: 0, most=1)
+    threading.Timer(0.3, ledger.settle, (first, 1)).start()
+    print("held" if ledger.reserve("paint", "rival", 5, bill, most=1) else "", end="")
+    raise SystemExit
+if sys.argv[3] == "freed":
+    ledger, other, looks = budget.Ledger(path, 50), budget.Ledger(path, 50), []
+    first, full = other.reserve("paint", "rival", 5, lambda: 0, most=1), ledger._full
+
+    def looked(*given):
+        looks.append(full(*given))
+        if len(looks) == 2:
+            other.settle(first, 1)
+            other.settle(second[0], 1)
+        return looks[-1]
+
+    ledger._full, second, began = looked, [], time.monotonic()
+    threading.Timer(0.3, lambda: second.append(other.reserve("shape", "rival", 5, lambda: 0))).start()
+    ledger.reserve("paint", "rival", 5, lambda: 0, most=1)
+    print("at once" if time.monotonic() - began < 10 else "late", end="")
     raise SystemExit
 rounds = int(sys.argv[3])
 if len(sys.argv) > 4:

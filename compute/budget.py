@@ -8,7 +8,7 @@ import uuid
 
 from marks import Mark, alone, remove, running
 
-NOTICED, stopping = 300, threading.Event()
+NOTICED, AGAIN, stopping = 300, 20, threading.Event()
 
 
 class OverCap(SystemExit):
@@ -33,14 +33,16 @@ def pause(seconds):
         raise SystemExit("stopped before it started")
 
 
-def insisted(ask, wait=20, tries=180):
-    for _ in range(tries):
+def insisted(ask, wait, patience=3600):
+    until = time.monotonic() + patience
+    while True:
         try:
             return ask()
         except Exception as error:
+            if time.monotonic() > until:
+                raise
             print(f"the bill could not be read ({error}); trying again in {wait} s", flush=True)
             pause(wait)
-    return ask()
 
 
 class Ledger:
@@ -126,13 +128,13 @@ class Ledger:
         size, bill = 0, billed()
         pause(0)
         while not (ticket := self._locked(action)):
-            until = time.monotonic() + 20
+            until = time.monotonic() + AGAIN
             while time.monotonic() < until:
                 seen, size = size, self.path.stat().st_size
                 if size != seen and not looks_full():
                     break
                 pause(random.uniform(0.2, 0.6))
-            bill = insisted(billed)
+            bill = insisted(billed, AGAIN)
         return ticket
 
     def settle(self, ticket, dollars):
