@@ -77,15 +77,22 @@ def loaded(path, hint=""):
     if not path.is_file():
         raise SystemExit(f"there is no {path}{hint}")
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
     except ValueError as error:
         raise SystemExit(f"{path} is not valid JSON: {error}")
+    if not isinstance(value, dict):
+        raise SystemExit(f"{path} is not a JSON object")
+    return value
 
 
 def request_for(kind, job, source):
     source = pathlib.Path(source)
-    request = loaded(source / "request.json", "; docs/first-picture.md shows one")
-    items, names = filled(request.get("items") or [], job), set()
+    request = loaded(source / "request.json", "; docs/compute.md shows one")
+    given = request.get("items") or []
+    given = [item or {} for item in given] if isinstance(given, list) else [None]
+    if not all(isinstance(item, dict) for item in given):
+        raise SystemExit(f"{source}: `items` is a list of JSON objects")
+    items, names = filled(given, job), set()
     models = {**job.get("models", {}), **request.get("models", {})}
     if not items:
         raise SystemExit(f"{source}: the request has no items")

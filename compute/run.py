@@ -12,6 +12,11 @@ from tools import KINDS, chosen
 def settings_from(path):
     path = pathlib.Path(path).resolve()
     value = loaded(path)
+    for part in ("cap", "services", "jobs"):
+        if value.get(part) == []:
+            value[part] = {}
+        if not isinstance(value.get(part), dict):
+            raise SystemExit(f"{path} has no `{part}`")
     local = path.with_name("local.json")
     if local.exists():
         private = loaded(local)

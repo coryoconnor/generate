@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 PROBE = pathlib.Path(__file__).resolve().parent / "probe.py"
-PAGE = "https://github.com/Comfy-Org/ComfyUI#installing"
+PAGE = "https://github.com/Comfy-Org/ComfyUI/blob/master/docs/installation.md"
 FOLDERS = {"image": "diffusion_models", "text": "text_encoders", "pixels": "vae", "short": "checkpoints", "long": "checkpoints"}
 ROLES = {"flux": (["image"], ["text"], ["pixels"], ["family"]), "stable-audio": (["text"], ["short", "long"])}
 BUNDLE = "ComfyUI_windows_portable"
@@ -17,8 +17,10 @@ def holds(folder):
 
 
 def usual():
-    home = pathlib.Path.home()
-    for base in (home, home / "Documents", home / "Downloads", home / "Desktop", pathlib.Path(home.anchor)):
+    home, synced = pathlib.Path.home(), os.environ.get("OneDrive")
+    own = [folder / name for folder in [home, *([pathlib.Path(synced)] if synced else [])]
+           for name in ("", "Documents", "Downloads", "Desktop")]
+    for base in [*own, pathlib.Path(home.anchor)]:
         for inside in ("ComfyUI", f"{BUNDLE}/ComfyUI", f"{BUNDLE}_nvidia/{BUNDLE}/ComfyUI"):
             yield base / inside
 
@@ -50,15 +52,18 @@ def unset(environment):
         yield f"there is no program {python}"
 
 
-def asked(environment, wanted):
+def asked(work, environment, wanted):
     home = pathlib.Path(environment["COMFY_HOME"]).resolve()
-    command = [environment["COMFY_PYTHON"], str(PROBE), str(home), json.dumps(wanted),
+    command = [shutil.which(environment["COMFY_PYTHON"], path=environment.get("PATH")), str(PROBE), str(home),
+               json.dumps(wanted), work.job["models"].get("family", ""),
                *shlex.split(environment.get("COMFY_ARGUMENTS", ""))]
     try:
         done = subprocess.run(command, env={**environment, "PYTHONDONTWRITEBYTECODE": "1"}, cwd=home,
-                              capture_output=True, encoding="utf-8", errors="replace")
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=180)
     except OSError as error:
         return {"problem": f"{command[0]} does not start: {error}"}
+    except subprocess.TimeoutExpired:
+        return {"problem": f"ComfyUI in {home} did not say in 3 minutes where its models are"}
     if done.returncode:
         why = (done.stderr.strip().splitlines() or ["it gave no message"])[-1]
         return {"problem": f"ComfyUI in {home} does not answer: {why}"}
@@ -72,7 +77,7 @@ def sources(work, short):
 
 
 def unfound(work, environment, wanted):
-    answer = asked(environment, [[FOLDERS[role], name] for names in wanted for role, name in names])
+    answer = asked(work, environment, [[FOLDERS[role], name] for names in wanted for role, name in names])
     if problem := answer.get("problem"):
         yield problem
     if lacks := answer.get("lacks"):
@@ -82,6 +87,9 @@ def unfound(work, environment, wanted):
     for names in wanted:
         states = [found[name] for _, name in names if name in found]
         if not states or any(state["state"] == "whole" for state in states):
+            continue
+        if called := next((state["called"] for state in states if state["state"] == "misnamed"), None):
+            yield f"ComfyUI calls a model {called}; write it that way in the settings"
             continue
         short.update(name for _, name in names)
         if broken := next((state for state in states if state["state"] == "broken"), None):

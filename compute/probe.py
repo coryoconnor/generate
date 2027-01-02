@@ -1,10 +1,27 @@
-import importlib.util
+import importlib.metadata
 import json
 import os
 import pathlib
 import sys
 
-NEEDS = ("torch", "numpy", "yaml", "aiohttp", "safetensors", "transformers", "PIL", "einops", "psutil", "scipy", "tqdm")
+OPTIONAL = ("comfyui-workflow-templates", "comfyui-embedded-docs")
+
+
+def needs(home):
+    text = pathlib.Path(home, "requirements.txt").read_text(encoding="utf-8")
+    for line in text.split("#non essential")[0].splitlines():
+        name = line.split("#")[0].strip()
+        for mark in "=<>~![ ":
+            name = name.split(mark)[0]
+        if name and ";" not in line and name not in OPTIONAL:
+            yield name
+
+
+def absent(name):
+    try:
+        return not importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return True
 
 
 def whole(path):
@@ -20,12 +37,29 @@ def whole(path):
     return size >= 8 + length + max(ends, default=0)
 
 
+def plain(name):
+    return name.replace("\\", "/").lower()
+
+
+def look(folder_paths, folder, name):
+    listed, places = folder_paths.get_filename_list(folder), folder_paths.get_folder_paths(folder)
+    place = next((place for place in places if os.path.basename(place) == folder), places[0])
+    if name not in listed:
+        called = next((other for other in listed if plain(other) == plain(name)), None)
+        return {"state": "misnamed" if called else "missing", "called": called, "place": place}
+    path = folder_paths.get_full_path(folder, name)
+    return {"state": "whole" if whole(pathlib.Path(path)) else "broken", "path": path}
+
+
 def main():
-    home, wanted = sys.argv[1], json.loads(sys.argv[2])
-    sys.path[0] = home
-    if lacks := [name for name in NEEDS if not importlib.util.find_spec(name)]:
+    home, wanted, family = sys.argv[1], json.loads(sys.argv[2]), sys.argv[3]
+    sys.path[:] = [home, *(path for path in sys.path if path != os.path.dirname(os.path.abspath(__file__)))]
+    if lacks := [name for name in needs(home) if absent(name)]:
         return {"lacks": lacks}
-    sys.argv = ["main.py", *sys.argv[3:]]
+    nodes = pathlib.Path(home, "nodes.py").read_text(encoding="utf-8").replace("'", '"')
+    if family and '"stable_diffusion"' in nodes and f'"{family}"' not in nodes:
+        return {"problem": f"ComfyUI in {home} does not know the model family {family}; update ComfyUI"}
+    sys.argv = ["main.py", *sys.argv[4:]]
     import comfy.options
     comfy.options.enable_args_parsing()
     import folder_paths
@@ -36,13 +70,7 @@ def main():
     given = [path for paths in args.extra_model_paths_config or [] for path in paths]
     for path in [usual, *given] if os.path.isfile(usual) else given:
         load_extra_path_config(path)
-    found = {}
-    for folder, name in wanted:
-        path = folder_paths.get_full_path(folder, name)
-        places = folder_paths.get_folder_paths(folder)
-        found[name] = {"state": "missing" if not path else "whole" if whole(pathlib.Path(path)) else "broken", "path": path,
-                       "place": next((place for place in places if os.path.basename(place) == folder), places[0])}
-    return {"found": found}
+    return {"found": {name: look(folder_paths, folder, name) for folder, name in wanted}}
 
 
 print("\n" + json.dumps(main()))

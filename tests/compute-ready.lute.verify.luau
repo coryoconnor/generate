@@ -8,6 +8,8 @@ local Test = require "./harness"
 local describe, it, expect = Test.describe, Test.it, Test.expect
 
 local FIXTURES = "tests/fixtures/compute"
+local UNSET = "import os, subprocess, sys; [os.environ.pop(name, 0) for name in ('COMFY_HOME', 'COMFY_PYTHON', 'OneDrive')]; "
+	.. "sys.exit(subprocess.run([sys.executable, *sys.argv[1:]]).returncode)"
 
 describe("readiness and film", function()
 	it("says what a tool lacks without running it, and refuses a film it cannot make", function()
@@ -84,16 +86,20 @@ describe("readiness and film", function()
 		end
 		local environment: { [string]: string? } = { COMFY_PYTHON = "python", COMFY_PORT = "8199" }
 		local source = { page = "the publisher's page", licence = "free for all", files = { ["c.bin"] = 2.5e9 } }
-		local models = { image = "a.safetensors", text = "b.bin", pixels = "c.bin", family = "f" }
+		local models = { image = "a.safetensors", text = "b.bin", pixels = "c.bin", family = "flux3" }
 		local function asks(ok: boolean, ...: string)
 			local desktop = { python = { paint = "python" }, environment = environment }
 			local paint = { service = "desktop", models = models, sources = { source } }
 			fs.writeStringToFile(
 				root .. "/settings.json",
-				json.serialize { cap = {}, services = { desktop = desktop }, jobs = { paint = paint } }
+				json.serialize {
+					cap = { dollars_a_month = 0 },
+					services = { desktop = desktop },
+					jobs = { paint = paint },
+				}
 			)
 			local ran = process.run(
-				{ "python", "compute/run.py", "paint", "--settings", root .. "/settings.json", "--ready" },
+				{ "python", "-c", UNSET, "compute/run.py", "paint", "--settings", root .. "/settings.json", "--ready" },
 				{ env = { HOME = root, USERPROFILE = root } }
 			)
 			for _, words in { ... } do
@@ -115,6 +121,18 @@ describe("readiness and film", function()
 		asks(true, "paint is ready on desktop")
 		fs.writeStringToFile(home .. "/models/text_encoders/b.bin", "")
 		asks(false, "b.bin is empty")
+		fs.writeStringToFile(home .. "/models/text_encoders/b.bin", "model")
+		fs.createDirectory(home .. "/models/text_encoders/Deep")
+		fs.writeStringToFile(home .. "/models/text_encoders/Deep/d.bin", "model")
+		fs.writeStringToFile(home .. "/models/text_encoders/e.gguf", "model")
+		models.text = "deep/d.bin"
+		asks(false, "ComfyUI calls a model Deep", "write it that way")
+		models.text = "e.gguf"
+		asks(false, "no model e.gguf")
+		models.text, models.family = "b.bin", "flux9"
+		asks(false, "does not know the model family flux9")
+		fs.removeDirectory(home .. "/stand_in-1.0.dist-info", { recursive = true })
+		asks(false, "python has no stand-in, which ComfyUI needs")
 		environment.COMFY_HOME = root
 		asks(false, "which is not ComfyUI")
 		environment.COMFY_HOME, environment.COMFY_PYTHON = nil, nil
@@ -136,7 +154,16 @@ describe("readiness and film", function()
 		end
 		refuses("there is no", "--settings", root .. "/none.json")
 		refuses("is not valid JSON", "--settings", root .. "/broken.json")
-		refuses("first-picture.md shows one", `{root}/in={root}/out`)
+		fs.writeStringToFile(root .. "/broken.json", "{}")
+		refuses("has no `cap`", "--settings", root .. "/broken.json")
+		refuses("compute.md shows one", `{root}/in={root}/out`)
+		fs.createDirectory(root .. "/in")
+		for text, words in { ["[]"] = "not a JSON object", ['{"items":[1]}'] = "a list of JSON objects" } do
+			fs.writeStringToFile(root .. "/in/request.json", text)
+			refuses(words, `{root}/in={root}/out`)
+		end
+		fs.writeStringToFile(root .. "/in/request.json", '\239\187\191{"items":[{"name":"a","prompt":" "}]}')
+		refuses("the prompt is empty", `{root}/in={root}/out`)
 	end)
 end)
 

@@ -25,8 +25,8 @@ Read the model's license before you download it, because using it means that you
    rokit install
    ```
 
-2. Unpack ComfyUI in your home, Documents, Downloads or Desktop folder. Generate looks for it there.
-3. Ask what is still missing. This runs nothing and changes nothing:
+2. Unpack ComfyUI in your home, Documents, Downloads or Desktop folder, in OneDrive or not. Generate looks for it there.
+3. Ask what is still missing. This makes no picture and downloads nothing:
 
    ```console
    python compute/run.py paint --ready

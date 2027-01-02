@@ -84,7 +84,7 @@ local run, shared = runOne, false
 
 local function decoded(path: string): { [string]: unknown }
 	if not fs.exists(path) then error(`{path} does not exist`, 0) end
-	local valid, value = pcall(json.deserialize, read(path))
+	local valid, value = pcall(json.deserialize, (string.gsub(read(path), "^\239\187\191", "")))
 	local fields = if valid then Validation.object(value) else nil
 	if fields == nil then error(`{path} is not a JSON object`, 0) end
 	return fields

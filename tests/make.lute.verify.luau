@@ -163,7 +163,7 @@ describe("the make command", function()
 				paint = {
 					service = "desktop",
 					ask = ask,
-					models = { image = "a", text = "b", pixels = "c", family = "d" },
+					models = { image = "a", text = "b", pixels = "c", family = "flux3" },
 				},
 				shape = { service = "desktop", ask = ask },
 			},
