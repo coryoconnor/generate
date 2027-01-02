@@ -6,12 +6,15 @@ def node(tree, kind):
     return next(each for each in tree.nodes if each.type == kind)
 
 
-def bake(full, low, size, pixels, metal, reach):
+def bake(full, low, size, pixels, metal, reach, cage=None):
     scene = bpy.context.scene
-    scene.render.engine, scene.cycles.device, scene.cycles.samples = "CYCLES", "CPU", 4
+    scene.render.engine, scene.cycles.device, scene.cycles.samples = "CYCLES", "CPU", 8 if cage else 4
     settings = scene.render.bake
-    settings.use_selected_to_active, settings.use_cage, settings.margin = True, False, 8
-    settings.cage_extrusion, settings.max_ray_distance = reach * size, reach * 2.5 * size
+    settings.use_selected_to_active, settings.use_cage, settings.margin = True, bool(cage), 12 if cage else 8
+    if cage:
+        settings.cage_object, settings.cage_extrusion, settings.max_ray_distance = cage[0], 0, cage[1]
+    else:
+        settings.cage_extrusion, settings.max_ray_distance = reach * size, reach * 2.5 * size
     source, material = full.active_material.node_tree, bpy.data.materials.new(low.name)
     material.use_nodes = True
     tree = material.node_tree
@@ -49,7 +52,7 @@ def bake(full, low, size, pixels, metal, reach):
         source.links.new(glow.outputs["Emission"], surface)
         tree.links.new(picture(name, space, "EMIT"), target.inputs[name])
     source.links.new(original, surface)
-    scene.cycles.samples = 1
+    scene.cycles.samples = 4 if cage else 1
     bend = tree.nodes.new("ShaderNodeNormalMap")
     tree.links.new(picture("Normal", "Non-Color", "NORMAL"), bend.inputs["Color"])
     tree.links.new(bend.outputs["Normal"], target.inputs["Normal"])

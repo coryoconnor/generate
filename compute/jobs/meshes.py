@@ -38,12 +38,40 @@ def triangles(mesh):
     return sum(len(face.vertices) - 2 for face in mesh.polygons)
 
 
-def report(target, name, things):
-    corners = np.concatenate([points(thing.data) @ np.array(thing.matrix_world)[:3, :3].T
+def corners(mesh):
+    mesh.calc_loop_triangles()
+    values = np.empty(len(mesh.loop_triangles) * 3, np.int32)
+    mesh.loop_triangles.foreach_get("vertices", values)
+    return values.reshape(-1, 3)
+
+
+def looks(mesh, count):
+    shape = bmesh.new()
+    shape.from_mesh(mesh)
+    tree, chance = BVHTree.FromBMesh(shape), np.random.default_rng(1)
+    shape.free()
+    spots = points(mesh)
+    low, extent = spots.min(0), np.ptp(spots, axis=0)
+    ways = chance.normal(size=(count, 3))
+    ways /= np.linalg.norm(ways, axis=1)[:, None]
+    starts = low + chance.random((count, 3)) * extent - ways * extent.max() * 3
+    for start, way in zip(starts.tolist(), map(Vector, ways.tolist())):
+        _, facing, face, _ = tree.ray_cast(start, way)
+        if face is not None:
+            yield face, facing.dot(way) < 0
+
+
+def backs(mesh):
+    fronts = [front for _, front in looks(mesh, 20000)]
+    return round(1 - sum(fronts) / max(1, len(fronts)), 4)
+
+
+def report(target, name, things, **more):
+    spots = np.concatenate([points(thing.data) @ np.array(thing.matrix_world)[:3, :3].T
                               + np.array(thing.matrix_world)[:3, 3] for thing in things])
-    low, high = corners.min(0), corners.max(0)
+    low, high = spots.min(0), spots.max(0)
     record = {"triangles": sum(triangles(thing.data) for thing in things), "low": low.round(4).tolist(),
-              "high": high.round(4).tolist(), "size": (high - low).round(4).tolist()}
+              "high": high.round(4).tolist(), "size": (high - low).round(4).tolist(), **more}
     (target / f"{name}.json").write_text(json.dumps(record) + "\n", encoding="utf-8")
     print(name, json.dumps(record), flush=True)
     return low, high

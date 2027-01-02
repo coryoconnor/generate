@@ -26,7 +26,10 @@ local pythonReasons: { [string]: { string } } = {
 		"compute/jobs/meshes.py",
 		"compute/jobs/preview.py",
 		"compute/jobs/reshape.py",
+		"compute/jobs/skin.py",
 		"compute/jobs/stage.py",
+		"compute/jobs/wrap.py",
+		"tests/fixtures/compute/shapes.py",
 	},
 	["Runs inside the Python of a model runtime or scientific library"] = {
 		"compute/jobs/comfy.py",

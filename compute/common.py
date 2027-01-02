@@ -25,6 +25,18 @@ def unshaped(item):
     return None if item.get("pixels", 2048) in (1024, 2048, 4096) else "`pixels` is 1024, 2048 or 4096"
 
 
+def unfinished(item):
+    if item.get("method", "cut") not in ("cut", "wrap", "wrap-seen"):
+        return "`method` is cut, wrap or wrap-seen"
+    backs = item.get("backs", 0)
+    if isinstance(backs, bool) or not isinstance(backs, (int, float)) or not 0 <= backs <= 1:
+        return "`backs` is from 0 to 1"
+    if item.get("method", "cut") != "cut" and (item.get("low") or item.get("reach")):
+        return f"`{item['method']}` makes its own low model and distances; leave out `low` and `reach`"
+    return None if item.get("metres", 0) > 0 and (item.get("faces") or item.get("low")) else \
+        "give `metres`, and `faces` or `low`"
+
+
 def unfilmed(item):
     if not 0 < item.get("seconds", 6) <= 120:
         return "`seconds` is above 0 and at most 120"
@@ -50,8 +62,8 @@ def wrong(kind, item, source, models):
             return unshaped(item)
         if kind == "film":
             return unfilmed(item)
-        if kind == "finish" and not (item.get("metres", 0) > 0 and (item.get("faces") or item.get("low"))):
-            return "give `metres`, and `faces` or `low`"
+        if kind == "finish":
+            return unfinished(item)
         return "give `steps`" if kind == "reshape" and not item.get("steps") else None
     if not str(item.get("prompt", "")).strip():
         return "the prompt is empty"
