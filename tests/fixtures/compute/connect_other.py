@@ -1,4 +1,5 @@
 import contextlib
+import os
 import pathlib
 import subprocess
 import sys
@@ -27,12 +28,23 @@ def call(command, files):
     return {"files": made, "log": "", "began": began, "started": began, "ended": time.time()}
 
 
+def odd(place, answer):
+    first = pathlib.Path(place.get("first") or "no-such-file")
+    if first.exists():
+        word = first.read_text()
+        first.unlink()
+        if word == "die":
+            os._exit(3)
+        answer["files"]["../stray.txt"] = b"stray"
+    return answer
+
+
 def run(work, pairs):
     @contextlib.contextmanager
     def opened():
         if work.place.get("opens"):
             with open(work.place["opens"], "a", encoding="utf-8") as opens:
                 opens.write("open\n")
-        yield call
+        yield lambda command, files: odd(work.place, call(command, files))
 
     cloud.run(work, pairs, lambda: (RATES, 0.0), opened, TimeoutError)

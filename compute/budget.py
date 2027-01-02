@@ -1,16 +1,14 @@
-import contextlib
 import datetime
 import json
-import os
 import pathlib
 import random
+import threading
 import time
 import uuid
 
-from marks import Mark, remove, running
+from marks import Mark, alone, remove, running
 
-
-NOTICED = 300
+NOTICED, stopping = 300, threading.Event()
 
 
 class OverCap(SystemExit):
@@ -30,6 +28,11 @@ def worst(size, calls, rates):
     return calls * (size["minutes"] * 60 + size.get("start_minutes", 10) * 60) / 3600 * hourly(size, rates)
 
 
+def pause(seconds):
+    if stopping.wait(seconds):
+        raise SystemExit("stopped before it started")
+
+
 class Ledger:
     def __init__(self, path, cap):
         if not isinstance(cap, (int, float)) or isinstance(cap, bool) or not 0 <= cap < float("inf"):
@@ -39,23 +42,7 @@ class Ledger:
         self.marks.mkdir(parents=True, exist_ok=True)
 
     def _locked(self, action):
-        guard, until, holder = self.path.with_name(self.path.name + ".lock"), time.monotonic() + 30, None
-        while True:
-            try:
-                handle = os.open(guard, os.O_CREAT | os.O_EXCL)
-                break
-            except (FileExistsError, PermissionError):
-                with contextlib.suppress(OSError):
-                    if (now := guard.stat().st_mtime_ns) != holder:
-                        until, holder = time.monotonic() + 30, now
-                if time.monotonic() > until:
-                    raise SystemExit(f"{guard} is held; if no job is starting, delete it")
-                time.sleep(random.uniform(0.01, 0.05))
-        try:
-            return action()
-        finally:
-            os.close(handle)
-            remove(guard)
+        return alone(self.path.with_name(self.path.name + ".lock"), self.marks / "clearing", action)
 
     def _append(self, record):
         with self.path.open("a", encoding="utf-8") as out:
@@ -69,20 +56,26 @@ class Ledger:
         return jobs
 
     def spent(self, service, billed, without=()):
-        mine, others = 0.0, 0.0
+        mine, held, others = 0.0, 0.0, 0.0
         for ticket, job in self._jobs().items():
             if job["month"] == month() and ticket not in without:
-                if job.get("service", service) == service:
-                    mine += job["dollars"]
-                else:
+                if job.get("service", service) != service:
                     others += job["dollars"]
-        return max(mine, billed) + others
+                elif job.get("held"):
+                    held += job["dollars"]
+                else:
+                    mine += job["dollars"]
+        return max(mine, billed) + held + others
 
     def _full(self, going, kind, service, places, most, of_kind):
         here = [job for job in going.values() if job.get("service", service) == service]
         alike = [job for job in here if job["kind"] == kind]
         return any(limit and jobs and sum(job.get("places", 1) for job in jobs) + places > limit
                    for jobs, limit in ((here, most), (alike, of_kind)))
+
+    def _going(self):
+        return {ticket: job for ticket, job in self._jobs().items()
+                if job.get("held") and running(self.marks / ticket)}
 
     def _recover(self):
         for ticket, job in self._jobs().items():
@@ -98,13 +91,12 @@ class Ledger:
             nonlocal size
             size = self.path.stat().st_size if self.path.exists() else 0
             self._recover()
-            going = {} if most is None else {ticket: job for ticket, job in self._jobs().items()
-                                             if job.get("held") and running(self.marks / ticket)}
+            going = {} if most is None else self._going()
             if self._full(going, kind, service, places, most, of_kind):
                 return None
-            used = self.spent(service, billed)
+            used = self.spent(service, bill)
             if used + dollars > self.cap:
-                if going and self.spent(service, billed, going) + dollars <= self.cap:
+                if going and self.spent(service, bill, going) + dollars <= self.cap:
                     return None
                 raise OverCap(f"refused: {kind} could cost ${dollars:.2f}; ${used:.2f} of this month's "
                               f"${self.cap:.2f} is used or held")
@@ -115,11 +107,20 @@ class Ledger:
                           "began": round(time.time()), "hour": round(hour, 6)})
             return ticket
 
-        size = 0
+        def looks_full():
+            try:
+                return self._full(self._going(), kind, service, places, most, of_kind)
+            except (OSError, ValueError):
+                return True
+
+        size, bill = 0, billed()
+        pause(0)
         while not (ticket := self._locked(action)):
             until = time.monotonic() + 20
-            while self.path.stat().st_size == size and time.monotonic() < until:
-                time.sleep(random.uniform(0.2, 0.6))
+            while time.monotonic() < until and (self.path.stat().st_size == size or looks_full()):
+                size = self.path.stat().st_size
+                pause(random.uniform(0.2, 0.6))
+            bill = billed()
         return ticket
 
     def settle(self, ticket, dollars):

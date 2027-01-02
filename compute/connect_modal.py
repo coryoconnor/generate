@@ -5,10 +5,12 @@ import json
 import os
 import pathlib
 import sys
+import threading
 
 import cloud
+import sessions
 
-TOGETHER = True
+TOGETHER, LOADING = True, threading.Lock()
 
 
 def missing(work):
@@ -29,10 +31,11 @@ def run(work, pairs):
     @contextlib.contextmanager
     def opened():
         size = {**work.job["size"], "at_once": cloud.widest(work, len(pairs))}
-        os.environ["COMPUTE_PLAN"] = json.dumps({"volume": work.place["volume"], "tool": work.tool, "size": size})
-        sys.modules.pop("rented", None)
-        rented = importlib.import_module("rented")
-        with contextlib.nullcontext() if cloud.sessions else modal.enable_output(), rented.app.run():
+        with LOADING:
+            os.environ["COMPUTE_PLAN"] = json.dumps({"volume": work.place["volume"], "tool": work.tool, "size": size})
+            sys.modules.pop("rented", None)
+            rented = importlib.import_module("rented")
+        with contextlib.nullcontext() if sessions.shared else modal.enable_output(), rented.app.run():
             yield rented.work.remote
 
     def prices():

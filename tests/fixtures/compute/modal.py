@@ -6,8 +6,10 @@ import sys
 import time
 from unittest.mock import MagicMock
 
+import sessions
+
 Image = MagicMock()
-time.sleep = lambda _: None
+time.sleep = sessions.pause = lambda _: None
 enable_output = contextlib.nullcontext
 RATES = {"gpu_hour_cost_small": 1.0, "cpu_hour_cost": 0.1, "mem_gib_hour_cost": 0.01}
 

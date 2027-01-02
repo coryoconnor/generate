@@ -366,14 +366,16 @@ local function tidy(folder: string, work: Workflow.Work): Workflow.Work
 end
 
 local function batch(path: string): boolean
-	local given = options.settings ~= nil
 	shared = true
 	local host: Batch.Host = {
 		read = decoded,
 		write = write,
 		stored = stored,
 		decide = decide,
-		advance = advanced,
+		advance = function(folder: string, work: Workflow.Work, name: string): Workflow.Progress
+			write(folder .. "/settings.txt", settingsPath)
+			return advanced(folder, work, name)
+		end,
 		start = function(): () -> ()
 			local mark = string.sub(digest(`{path} {os.time()} {os.clock()} {math.random()}`), 1, 16)
 			local stop: () -> ()
@@ -381,11 +383,16 @@ local function batch(path: string): boolean
 			return stop
 		end,
 		finish = writeReceipt,
-		check = function(asked: Batch.Asked): Workflow.Work
-			local remembered = `{root}/{asked.order.id}/settings.txt`
-			if not given and fs.exists(remembered) then
-				settingsPath, given = read(remembered), true
+		recall = function(ids: { string })
+			for _, id in ids do
+				local remembered = `{root}/{id}/settings.txt`
+				if options.settings == nil and fs.exists(remembered) then
+					settingsPath = read(remembered)
+					return
+				end
 			end
+		end,
+		check = function(asked: Batch.Asked): Workflow.Work
 			local work, refused = Workflow.open(workflowNamed(asked.workflow), asked.order)
 			return work or error(refused, 0)
 		end,
@@ -397,7 +404,6 @@ local function batch(path: string): boolean
 				if options.settings == nil and fs.exists(remembered) and read(remembered) ~= settingsPath then
 					error(`it uses {read(remembered)}, and the others use {settingsPath}; say which with --settings`, 0)
 				end
-				write(remembered, settingsPath)
 				action()
 			end)
 		end,

@@ -1,0 +1,81 @@
+import contextlib
+import json
+import threading
+import time
+
+from budget import pause
+
+AN_HOUR = (5, 15, 30, *[60] * 60)
+
+
+def patiently(action, busy, waits=(5, 15, 30, 60)):
+    for wait in waits:
+        try:
+            return action()
+        except busy:
+            print(f"the service is busy; trying again in {wait} s", flush=True)
+            pause(wait)
+    return action()
+
+
+def begun(opened, busy, waits):
+    def begin():
+        running = opened()
+        return running, running.__enter__()
+
+    return patiently(begin, busy, waits)
+
+
+class Sessions:
+    def __init__(self):
+        self.guard, self.locks, self.calls, self.running = threading.Lock(), {}, {}, []
+
+    def call(self, name, opened, busy, waits):
+        with self.guard:
+            lock = self.locks.setdefault(name, threading.Lock())
+        with lock:
+            pause(0)
+            if name not in self.calls:
+                running, self.calls[name] = begun(opened, busy, waits)
+                self.running.append(running)
+            return self.calls[name]
+
+    def drop(self, name, call):
+        with self.locks[name]:
+            if self.calls.get(name) is call:
+                del self.calls[name]
+
+    def close(self):
+        while self.running:
+            self.running.pop().__exit__(None, None, None)
+
+
+shared = None
+
+
+@contextlib.contextmanager
+def started(work, opened, busy, waits):
+    if shared:
+        name = json.dumps([work.service, work.tool, work.job["size"]], sort_keys=True)
+        call = shared.call(name, opened, busy, waits)
+        yield call, lambda: shared.drop(name, call)
+        return
+    running, call = begun(opened, busy, waits)
+    with contextlib.ExitStack() as stack:
+        stack.push(running)
+        yield call, lambda: None
+
+
+class Quote:
+    def __init__(self, prices, busy, waits):
+        self.ask, self.lock, self.at = lambda: patiently(prices, busy, waits), threading.Lock(), 0.0
+        self.rates, self.billed = None, None
+
+    def now(self):
+        with self.lock:
+            if self.rates is None or time.monotonic() - self.at > 60:
+                (self.rates, self.billed), self.at = self.ask(), time.monotonic()
+            return self.rates, self.billed
+
+
+quotes = {}

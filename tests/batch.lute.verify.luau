@@ -35,6 +35,7 @@ end
 
 local function room(name: string, service: Fields?, cap: number?, size: Fields?): Room
 	local root = "build/batch-spec/" .. name
+	local temporary = tostring(process.cwd()) .. "/build"
 	if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
 	local real = host {}
 	local function write(file: string, value: unknown) real.write(`{root}/{file}`, OrderedJson.value(value)) end
@@ -63,7 +64,20 @@ local function room(name: string, service: Fields?, cap: number?, size: Fields?)
 			local arguments = { "lute", "run", "compute/make.luau", "batch", root .. "/orders.json", ... }
 			table.insert(arguments, "--made")
 			table.insert(arguments, root .. "/made")
-			local ran = process.run(arguments, { env = { PYTHONPATH = FIXTURES, PYTHONDONTWRITEBYTECODE = "1" } })
+			local ran = process.run(
+				arguments,
+				{
+					env = {
+						PYTHONPATH = FIXTURES,
+						PYTHONDONTWRITEBYTECODE = "1",
+						FAKE_WORKER = FIXTURES .. "/worker.py",
+						MODAL_TOKEN_ID = "stand-in",
+						TMP = temporary,
+						TEMP = temporary,
+						TMPDIR = temporary,
+					},
+				}
+			)
 			return ran.ok, ran.stdout .. ran.stderr
 		end,
 	}
@@ -114,12 +128,16 @@ describe("many orders at once", function()
 		local file = at.root .. "/made/orders.batch.json"
 		local report = fs.readFileToString(file)
 		expect(count(report, '"number": 2')):toBe(2)
+		expect(count(report, '"action"')):toBe(0)
 		report = string.gsub(report, '"id": "hut"', '"id": "hut", "action": "approve", "number": 2')
 		report = string.gsub(report, '"id": "mill"', '"id": "mill", "action": "again"')
 		host({}).write(at.root .. "/answers.json", report)
 		local answers = { "--answers", at.root .. "/answers.json" }
 		ok, said = at.batch(table.unpack(answers))
 		expect(said):toContain "--by NAME"
+		host({}).write(file, report)
+		ok, said = at.batch()
+		expect(said):toContain "has answers in it"
 		table.insert(answers, "--by")
 		table.insert(answers, "director")
 		ok, said = at.batch(table.unpack(answers))
@@ -155,6 +173,14 @@ describe("many orders at once", function()
 		expect(said):toContain "hut: failed"
 		expect(said):toContain "begun from another order"
 		expect(said):toContain "mill: done"
+		local moved = fs.readFileToString(at.root .. "/settings.json")
+		host({}).write(at.root .. "/other.json", moved)
+		at.batch("--settings", at.root .. "/other.json")
+		expect(fs.readFileToString(at.root .. "/made/hut/settings.txt")):toContain "/settings.json"
+		expect(fs.readFileToString(at.root .. "/made/mill/settings.txt")):toContain "/other.json"
+		at.write("orders.json", { orders = { order "new", order "mill" } })
+		ok, said = at.batch()
+		expect(said):toContain "2 done"
 	end)
 
 	it("leaves an order that something else works on, and takes it over only when told", function()
@@ -212,6 +238,13 @@ describe("one shared service", function()
 		expect(count(fs.readFileToString(opens), "open")):toBe(1)
 	end)
 
+	it("sends a batch through the Modal connector", function()
+		local at = room("modal", { connector = "modal", volume = "models" })
+		at.write("orders.json", { orders = { order "hut" } })
+		local _, said = at.batch("--settings", at.root .. "/settings.json")
+		expect(said):toContain "1 done"
+	end)
+
 	it("waits for held money to come back, and refuses only what cannot fit", function()
 		local at = room("cap", nil, 1.5)
 		at.write("orders.json", six(at))
@@ -233,12 +266,44 @@ describe("one shared service", function()
 		expect(at.log()):toBe ""
 	end)
 
-	it("gives back what a job that was cut off could not have spent", function()
-		local root = "build/batch-spec/cut"
+	local function writers(name: string, mode: string): string
+		local root = "build/batch-spec/" .. name
 		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
-		local ran = process.run { "python", "-B", FIXTURES .. "/writers.py", root .. "/ledger.jsonl", "1", "cut" }
+		local ran = process.run { "python", "-B", FIXTURES .. "/writers.py", root .. "/ledger.jsonl", "24", mode }
 		expect(ran.stderr):toBe ""
-		expect(ran.stdout):toBe "refused while it runs, $0.17 after it is gone, then there is room"
+		return ran.stdout
+	end
+
+	it(
+		"gives back what a job that was cut off could not have spent",
+		function()
+			expect(writers("cut", "cut")):toBe "refused while it runs, $0.17 after it is gone, then there is room"
+		end
+	)
+
+	it(
+		"counts held money beside a bill that is above the ledger",
+		function() expect(writers("billed", "billed")):toBe "1 held beside the bill" end
+	)
+
+	it("clears a lock that a crash left, and stops a job that waits when told", function()
+		expect(writers("abandoned", "abandoned")):toBe "went on"
+		expect(writers("stopped", "stopped")):toBe "stopped before it started"
+	end)
+
+	it("gives the place back after a bad answer, and ends when the runner dies", function()
+		local at = room("odd", { at_once = 1, first = "build/batch-spec/odd/first" })
+		local settings = { "--settings", at.root .. "/settings.json" }
+		host({}).write(at.root .. "/first", "stray")
+		at.write("orders.json", six(at))
+		local _, said = at.batch(table.unpack(settings))
+		expect(said):toContain "outside the output folder"
+		expect(said):toContain "5 done, 1 failed"
+		host({}).write(at.root .. "/first", "die")
+		_, said = at.batch(table.unpack(settings))
+		expect(said):toContain "the program that runs the jobs stopped"
+		_, said = at.batch(table.unpack(settings))
+		expect(said):toContain "6 done"
 	end)
 
 	it("takes one job at a time on this computer unless the settings say more", function()
@@ -252,13 +317,10 @@ describe("one shared service", function()
 		expect(most(at.log())):toBe(1)
 	end)
 
-	it("loses nothing when many processes write the ledger together", function()
-		local root = "build/batch-spec/writers"
-		if fs.exists(root) then fs.removeDirectory(root, { recursive = true }) end
-		local ran = process.run { "python", "-B", FIXTURES .. "/writers.py", root .. "/ledger.jsonl", "24", "5" }
-		expect(ran.stderr):toBe ""
-		expect(ran.stdout):toBe "120 jobs, 120 settled, $12.00, never over 7, 0 marks"
-	end)
+	it(
+		"loses nothing when many processes write the ledger together",
+		function() expect(writers("writers", "5")):toBe "120 jobs, 120 settled, $12.00, never over 7, 0 marks" end
+	)
 
 	it("waits through the service's own refusals when it has a shared limit", function()
 		local root = "build/batch-spec/full"

@@ -15,6 +15,7 @@ export type Answer = { seen: number?, decision: Workflow.Decision }
 export type Host = {
 	read: (path: string) -> { [string]: unknown },
 	write: (path: string, bytes: string) -> (),
+	recall: (ids: { string }) -> (),
 	check: (asked: Asked) -> Workflow.Work,
 	hold: (folder: string, action: () -> ()) -> (),
 	begin: (folder: string, asked: Asked) -> Workflow.Work,
@@ -75,6 +76,7 @@ end
 
 local function orders(host: Host, path: string): { Asked }
 	local result: { Asked }, seen: { [string]: boolean } = {}, {}
+	local ids: { string } = {}
 	for index, fields in listed(host.read(path).orders, path) do
 		local id, words, workflow = fields.id, fields.words, fields.workflow
 		if type(id) ~= "string" or type(words) ~= "string" or type(workflow) ~= "string" then
@@ -96,9 +98,13 @@ local function orders(host: Host, path: string): { Asked }
 				ask = asks(fields.ask, label),
 			},
 		}
-		local valid, problem = pcall(host.check, asked)
-		if not valid then error(`{label}: {problem}`, 0) end
 		table.insert(result, asked)
+		table.insert(ids, id)
+	end
+	host.recall(ids)
+	for _, asked in result do
+		local valid, problem = pcall(host.check, asked)
+		if not valid then error(`{path}: {asked.order.id}: {problem}`, 0) end
 	end
 	return result
 end
@@ -284,7 +290,7 @@ local function runner(run: Run, python: string, here: string, folder: string): (
 		while stopped == nil do
 			task.wait(0.1)
 		end
-		fs.removeDirectory(folder, { recursive = true })
+		pcall(function() fs.removeDirectory(folder, { recursive = true }) end)
 	end
 	return asked, finish
 end
@@ -292,6 +298,14 @@ end
 local function run(host: Host, root: string, path: string, answered: string?, decide: Workflow.Decision): boolean
 	local all = orders(host, path)
 	local given: { [string]: Answer } = if answered then answers(host, answered, decide, all) else {}
+	local name = string.match(path, "([^/\\]+)$") or path
+	local file = `{root}/{string.gsub(name, "%.json$", "")}.batch.json`
+	if answered == nil and fs.exists(file) then
+		for _, fields in listed(host.read(file).orders, file) do
+			if fields.action == nil then continue end
+			error(`{file} has answers in it; pass it as --answers, or delete it to leave them out`, 0)
+		end
+	end
 	local rows: { Row }, left, began = {}, #all, os.time()
 	local function one(asked: Asked, row: Row)
 		local folder = `{root}/{row.id}`
@@ -316,11 +330,15 @@ local function run(host: Host, root: string, path: string, answered: string?, de
 					unused = `the answer was not taken: {result}`
 				end
 			end
+			local counted: { [string]: boolean } = {}
 			local progress = host.advance(folder, work, row.id)
 			for index = before + 1, #progress.work.events do
 				local event = progress.work.events[index]
 				if event.type ~= "made" then continue end
-				row.seconds += event.seconds
+				if not counted[`{event.step} {event.at}`] then
+					row.seconds += event.seconds
+				end
+				counted[`{event.step} {event.at}`] = true
 				row.costMicros += event.costMicros
 			end
 			describe(host, folder, progress, row)
@@ -348,8 +366,6 @@ local function run(host: Host, root: string, path: string, answered: string?, de
 		task.wait(0.1)
 	end
 	finish()
-	local name = string.match(path, "([^/\\]+)$") or path
-	local file = `{root}/{string.gsub(name, "%.json$", "")}.batch.json`
 	host.write(file, Json.value { orders = rows } .. "\n")
 	report(rows, os.time() - began, file)
 	for _, row in rows do

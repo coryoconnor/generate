@@ -54,7 +54,7 @@ def run(work, pairs):
     if not most:
         return make(work, pairs)
     places = budget.Ledger(pathlib.Path(tempfile.gettempdir(), f"generate-{work.service}-places.jsonl"), 0)
-    ticket = places.reserve(work.kind, work.service, 0, 0, most=most)
+    ticket = places.reserve(work.kind, work.service, 0, lambda: 0, most=most)
     try:
         make(work, pairs)
     finally:
