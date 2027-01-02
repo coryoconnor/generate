@@ -50,6 +50,44 @@ if sys.argv[3] == "stopped":
     except SystemExit as stopped:
         print(stopped, end="")
     raise SystemExit
+if sys.argv[3] == "woken":
+    import serve
+
+    alive = path.with_name("alive")
+    alive.parent.mkdir(parents=True)
+    alive.write_text("")
+    os.utime(alive, (1, 1))
+    threading.Timer(0.3, alive.touch).start()
+    woken = serve.quiet(alive, 1)
+    os.utime(alive, (1, 1))
+    print(f"{woken} after a sleep, {serve.quiet(alive, 0)} when gone", end="")
+    raise SystemExit
+if sys.argv[3] == "opening":
+    import contextlib
+
+    import sessions
+
+    @contextlib.contextmanager
+    def opened():
+        budget.stopping.set()
+        yield "open"
+        print("closed, ", end="")
+
+    try:
+        sessions.Sessions().call("one", opened, TimeoutError, ())
+    except SystemExit as stopped:
+        print(stopped, end="")
+    raise SystemExit
+if sys.argv[3] == "offline":
+    bills = iter([3, ConnectionError("no network"), 4])
+
+    def bill():
+        if isinstance(answer := next(bills), Exception):
+            raise answer
+        return answer
+
+    print(f"{budget.insisted(bill, 0)}, then {budget.insisted(bill, 0)}", end="")
+    raise SystemExit
 rounds = int(sys.argv[3])
 if len(sys.argv) > 4:
     ledger = budget.Ledger(path, 100)

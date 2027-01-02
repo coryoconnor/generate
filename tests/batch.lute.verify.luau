@@ -64,20 +64,17 @@ local function room(name: string, service: Fields?, cap: number?, size: Fields?)
 			local arguments = { "lute", "run", "compute/make.luau", "batch", root .. "/orders.json", ... }
 			table.insert(arguments, "--made")
 			table.insert(arguments, root .. "/made")
-			local ran = process.run(
-				arguments,
-				{
-					env = {
-						PYTHONPATH = FIXTURES,
-						PYTHONDONTWRITEBYTECODE = "1",
-						FAKE_WORKER = FIXTURES .. "/worker.py",
-						MODAL_TOKEN_ID = "stand-in",
-						TMP = temporary,
-						TEMP = temporary,
-						TMPDIR = temporary,
-					},
-				}
-			)
+			local ran = process.run(arguments, {
+				env = {
+					PYTHONPATH = FIXTURES,
+					PYTHONDONTWRITEBYTECODE = "1",
+					FAKE_WORKER = FIXTURES .. "/worker.py",
+					MODAL_TOKEN_ID = "stand-in",
+					TMP = temporary,
+					TEMP = temporary,
+					TMPDIR = temporary,
+				},
+			})
 			return ran.ok, ran.stdout .. ran.stderr
 		end,
 	}
@@ -289,6 +286,12 @@ describe("one shared service", function()
 	it("clears a lock that a crash left, and stops a job that waits when told", function()
 		expect(writers("abandoned", "abandoned")):toBe "went on"
 		expect(writers("stopped", "stopped")):toBe "stopped before it started"
+		expect(writers("opening", "opening")):toBe "closed, stopped before it started"
+	end)
+
+	it("goes on after the computer sleeps or the bill cannot be read for a moment", function()
+		expect(writers("woken", "woken")):toBe "False after a sleep, True when gone"
+		expect(writers("offline", "offline")):toContain "3, then 4"
 	end)
 
 	it("gives the place back after a bad answer, and ends when the runner dies", function()

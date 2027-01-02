@@ -3,7 +3,7 @@ import json
 import threading
 import time
 
-from budget import pause
+from budget import pause, stopping
 
 AN_HOUR = (5, 15, 30, *[60] * 60)
 
@@ -36,8 +36,12 @@ class Sessions:
         with lock:
             pause(0)
             if name not in self.calls:
-                running, self.calls[name] = begun(opened, busy, waits)
+                running, call = begun(opened, busy, waits)
                 self.running.append(running)
+                if stopping.is_set():
+                    self.close()
+                    pause(0)
+                self.calls[name] = call
             return self.calls[name]
 
     def drop(self, name, call):

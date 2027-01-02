@@ -33,6 +33,16 @@ def pause(seconds):
         raise SystemExit("stopped before it started")
 
 
+def insisted(ask, wait=20, tries=180):
+    for _ in range(tries):
+        try:
+            return ask()
+        except Exception as error:
+            print(f"the bill could not be read ({error}); trying again in {wait} s", flush=True)
+            pause(wait)
+    return ask()
+
+
 class Ledger:
     def __init__(self, path, cap):
         if not isinstance(cap, (int, float)) or isinstance(cap, bool) or not 0 <= cap < float("inf"):
@@ -117,10 +127,12 @@ class Ledger:
         pause(0)
         while not (ticket := self._locked(action)):
             until = time.monotonic() + 20
-            while time.monotonic() < until and (self.path.stat().st_size == size or looks_full()):
-                size = self.path.stat().st_size
+            while time.monotonic() < until:
+                seen, size = size, self.path.stat().st_size
+                if size != seen and not looks_full():
+                    break
                 pause(random.uniform(0.2, 0.6))
-            bill = billed()
+            bill = insisted(billed)
         return ticket
 
     def settle(self, ticket, dollars):

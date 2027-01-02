@@ -43,9 +43,16 @@ def one(path):
         unsaid.set()
 
 
+def quiet(alive, wait=5):
+    def stale():
+        return time.time() - alive.stat().st_mtime > QUIET
+
+    return stale() and (time.sleep(wait) or stale())
+
+
 def serve(folder, going):
     seen, alive = set(), folder / "alive"
-    while time.time() - alive.stat().st_mtime < QUIET and not (folder / "stop").exists() and not unsaid.is_set():
+    while not quiet(alive) and not (folder / "stop").exists() and not unsaid.is_set():
         for path in set(folder.glob("*.ask")) - seen:
             seen.add(path)
             going.append(threading.Thread(target=one, args=(path,)))
