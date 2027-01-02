@@ -384,7 +384,8 @@ describe("one shared service", function()
 		expect(refusals({}).stderr):toContain "no more computers"
 		local waited = refusals { at_once = 4 }
 		expect(waited.stderr):toBe ""
-		expect(count(waited.stdout, "trying again")):toBe(9)
+		expect(fs.readFileToString(root .. "/full")):toBe "0"
+		expect(count(waited.stdout, "trying again")):toBe(1)
 	end)
 end)
 
